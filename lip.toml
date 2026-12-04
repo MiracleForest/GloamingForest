@@ -5,7 +5,7 @@ version = "0.1.0"
 [info]
 name = "GloamingForest"
 description = "The Gloaming Forest: a dimension of dark woods, landmarks and bosses for Minecraft Bedrock Edition"
-tags = ["adventure", "world-generation", "dimension"]
+tags = ["adventure", "world-generation", "dimension", "mobs", "worldgen"]
 
 # GloamingForest is compiled against one LeviLamina line at a time, so every supported line is a
 # variant named after it: 26_51 for LeviLamina 26.51.x (Minecraft 1.26.51). Variant names may only
