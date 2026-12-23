@@ -12,7 +12,7 @@
 
   Each platform has its own build dir (build/<target>); outputs land in
     bin/<target>/GloamingForest/  (dll, pdb, manifest.json, lang/, data/, behavior_packs/, resource_packs/)
-  Copy that folder to `plugins/` (BDS) or `mods/` (LeviLauncher client).
+  Copy that folder to `mods/` (both sides), except `plugins/` on 26.51 BDS.
 
   -LeviLamina picks the LeviLamina version (and so the line) to build against. Every supported line
   is a lip variant (26.51 -> 26_51, lip.toml) with its own package lock, locks/<variant>.lock, which
@@ -34,7 +34,7 @@ param(
     [int]$Jobs = 6,
     [string]$Unit = $env:GF_UNIT,
     # The LeviLamina version to build against; its line names the lip variant and the lock file.
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$LeviLamina = '26.51.7',
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$LeviLamina = '26.60.14',
     [int]$SlotTimeoutMinutes = 180,
     # Re-resolve the packages and rewrite locks/<variant>.lock with the entries of every target type (-Target all only).
     [switch]$UpdateLock,

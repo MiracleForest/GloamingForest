@@ -1,8 +1,7 @@
 // The Gloaming Forest's WorldGenerator (F5, spike S2): a VoidGenerator subclass whose loadChunk
 // runs the Biomes .. Carvers stages and whose decoration post-processing runs Features .. Spawns
 // over the 3x3 chunk neighbourhood. It replaces the generator of the game's custom dimension
-// "gloamingforest:gloaming_forest" (CustomDimension::createGenerator), whatever F4 registers it
-// with; ext::createGenerator hands it to another backend.
+// "gloamingforest:gloaming_forest" through the dimension factory (26.60) or the generator hook (26.51).
 #include <chrono>
 #include <shared_mutex>
 
@@ -129,8 +128,6 @@ private:
     Dimension& mDim;
 };
 
-bool isGloamingDimension(Dimension const& d) { return *d.mName == world::kDimensionId; }
-
 } // namespace
 
 } // namespace detail
@@ -139,7 +136,7 @@ namespace ext {
 
 std::unique_ptr<WorldGenerator> createGenerator(Dimension& dimension) {
     detail::setSeed(detail::currentSeed());
-    gf::log().info("worldgen: Gloaming Forest generator created for {}", *dimension.mName);
+    gf::log().info("worldgen: Gloaming Forest generator installed in custom dimension {}", *dimension.mName);
     return std::make_unique<detail::GloamingGenerator>(dimension, dimension.getDefaultBiomeId());
 }
 
@@ -149,6 +146,7 @@ bool generatorActive() { return detail::gActive.load() > 0; }
 
 namespace detail {
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     GloamingGeneratorHook,
     ll::memory::HookPriority::Normal,
@@ -157,12 +155,13 @@ LL_TYPE_INSTANCE_HOOK(
     std::unique_ptr<WorldGenerator>,
     br::worldgen::StructureSetRegistry const& registry
 ) {
-    if (isGloamingDimension(*this)) {
+    if (*mName == world::kDimensionId) {
         gf::log().info("worldgen: Gloaming Forest generator installed in custom dimension {}", *mName);
         return std::make_unique<GloamingGenerator>(*this, *mDefaultBiome);
     }
     return origin(registry);
 }
+#endif
 
 class GeneratorModule {
 public:
@@ -176,17 +175,23 @@ public:
         }
     }
     void uninstall() {
+#if GF_LL_VERSION < 2660
         if (mHooked) GloamingGeneratorHook::unhook();
         mHooked = false;
+#endif
     }
 
 private:
     void hook() {
+#if GF_LL_VERSION < 2660
         if (mHooked) return;
         GloamingGeneratorHook::hook();
         mHooked = true;
+#endif
     }
+#if GF_LL_VERSION < 2660
     bool mHooked = false;
+#endif
 };
 
 } // namespace detail

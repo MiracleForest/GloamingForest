@@ -23,11 +23,21 @@ jobs:
         # One job per supported LeviLamina line and target type; the lip variant has the line's
         # name (lip.toml), the ZIP the line's number.
         include:
+          - variant: "26_60"
+            levilamina: 26.60.14
+            line: "26.60"
+            target_type: server
+            checks: true
+          - variant: "26_60"
+            levilamina: 26.60.14
+            line: "26.60"
+            target_type: client
+            checks: false
           - variant: "26_51"
             levilamina: 26.51.7
             line: "26.51"
             target_type: server
-            checks: true
+            checks: false
           - variant: "26_51"
             levilamina: 26.51.7
             line: "26.51"
@@ -65,6 +75,10 @@ jobs:
 
       - run: git config --global core.longpaths true
 
+      - name: Pin the packages before xmake reads the project
+        shell: pwsh
+        run: Copy-Item locks/${{ matrix.variant }}.lock xmake-requires.lock
+
       - run: xmake repo -u
 
       - name: Build
@@ -72,7 +86,7 @@ jobs:
         run: pwsh tools/build.ps1 -Target ${{ matrix.target_type }} -LeviLamina ${{ matrix.levilamina }}
 
       - name: Unit tests
-        if: matrix.checks
+        if: matrix.target_type == 'server'
         run: |
           xmake build -P . -y gf-tests
           xmake run -P . gf-tests

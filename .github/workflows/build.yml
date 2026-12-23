@@ -23,10 +23,18 @@ jobs:
         # One job per supported LeviLamina line and target type; the lip variant has the line's
         # name (lip.toml). The checks that depend on neither run once, in the job with 'checks'.
         include:
+          - variant: "26_60"
+            levilamina: 26.60.14
+            target_type: server
+            checks: true
+          - variant: "26_60"
+            levilamina: 26.60.14
+            target_type: client
+            checks: false
           - variant: "26_51"
             levilamina: 26.51.7
             target_type: server
-            checks: true
+            checks: false
           - variant: "26_51"
             levilamina: 26.51.7
             target_type: client
@@ -64,6 +72,10 @@ jobs:
 
       - run: git config --global core.longpaths true
 
+      - name: Pin the packages before xmake reads the project
+        shell: pwsh
+        run: Copy-Item locks/${{ matrix.variant }}.lock xmake-requires.lock
+
       - run: xmake repo -u
 
       - name: Build
@@ -78,7 +90,7 @@ jobs:
             ForEach-Object { Write-Host "::group::$($_.FullName)"; Get-Content $_.FullName -Tail 400; Write-Host '::endgroup::' }
 
       - name: Unit tests
-        if: matrix.checks
+        if: matrix.target_type == 'server'
         run: |
           xmake build -P . -y gf-tests
           xmake run -P . gf-tests
@@ -140,7 +152,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'v1.26.50.4'   # bedrock-samples release of the game version the mod targets (1.26.5x)
+          $tag = 'v1.26.60.5'   # bedrock-samples release of the game version the mod targets (1.26.60)
           $vanilla = Join-Path $env:RUNNER_TEMP 'bedrock-vanilla'
           # the resource_pack subtree only (the recursive listing of the whole repository is larger)
           $rp = gh api "repos/Mojang/bedrock-samples/contents/?ref=$tag" --jq '.[] | select(.name == "resource_pack") | .sha'

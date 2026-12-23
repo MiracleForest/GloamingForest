@@ -22,16 +22,16 @@ option("tests")
     set_description("Build the host-side unit test binary (gf-tests)")
 option_end()
 
--- The LeviLamina line this build targets. Each supported line is a lip variant (26_51 for
--- LeviLamina 26.51.x, see lip.toml) with its own lock file in locks/ (tools/build.ps1 -LeviLamina
+-- The LeviLamina line this build targets. Each supported line is a lip variant (26_60 for
+-- LeviLamina 26.60.x, see lip.toml) with its own lock file in locks/ (tools/build.ps1 -LeviLamina
 -- copies it over xmake-requires.lock).
 option("levilamina")
-    set_default("26.51.7")
+    set_default("26.60.14")
     set_showmenu(true)
-    set_description("The LeviLamina version to build against, e.g. 26.51.7")
+    set_description("The LeviLamina version to build against, e.g. 26.60.14")
 option_end()
 
-local ll_version = get_config("levilamina") or "26.51.7"
+local ll_version = get_config("levilamina") or "26.60.14"
 local ll_major, ll_minor = ll_version:match("^(%d+)%.(%d+)%.")
 if not ll_major then
     raise("--levilamina must be a major.minor.patch version, got " .. ll_version)
