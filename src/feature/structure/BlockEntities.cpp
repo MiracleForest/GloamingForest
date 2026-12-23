@@ -330,6 +330,23 @@ int facingIndex(std::optional<Orientation> facing) {
 /// Bedrock's Motif of a Java painting variant id.
 Motif const* motifFor(std::string id) {
     if (auto c = id.find(':'); c != std::string::npos) id = id.substr(c + 1);
+#if GF_LL_VERSION >= 2660
+    // The per-motif getters are gone. The registry holds the game's canonical objects on both sides.
+    auto key = [](std::string name) {
+        if (auto sep = name.find(':'); sep != std::string::npos) name.erase(0, sep + 1);
+        std::erase_if(name, [](char c) { return c == '_' || c == ' '; });
+        for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (name == "chainging") name = "changing";
+        return name;
+    };
+    auto wanted = key(id);
+    auto const& registry = Motif::Registry::get();
+    for (auto const* motif : *registry.mMotifs)
+        if (motif && key(*motif->mName) == wanted) return motif;
+    for (auto const* motif : *registry.mSplitMeshMotifs)
+        if (motif && key(*motif->mName) == wanted) return motif;
+    return nullptr;
+#else
     using Getter = Motif const& (*)();
     static std::unordered_map<std::string, Getter> const table{
         {"alban", &Motif::mAlban},           {"aztec", &Motif::mAztec},         {"aztec2", &Motif::mAztec2},       {"backyard", &Motif::mBackyard},
@@ -348,6 +365,7 @@ Motif const* motifFor(std::string id) {
     };
     auto it = table.find(id);
     return it == table.end() ? nullptr : &it->second();
+#endif
 }
 
 /// The Java painting variant id of a Bedrock Motif ("minecraft:kebab"), "" when unknown.
@@ -383,8 +401,22 @@ bool withPainting(BlockPos const& placement, Orientation direction, Motif const&
     auto& painting      = static_cast<Painting&>(*actor);
     painting.mDirection = data2D(direction);
     painting.mMotif     = &motif;
+#if GF_LL_VERSION >= 2660
+    // Use the same wall-relative box as validation and capture. The engine's placement
+    // helpers are private to the game on this line.
+    auto variant = paintings::byId(variantOf(&motif));
+    if (!variant) return false;
+    BlockPos covered{placement.x + stepX(direction), placement.y, placement.z + stepZ(direction)};
+    double box[6];
+    paintings::boundingBox(covered, direction, *variant, box);
+    Vec3 lo{float(box[0]), float(box[1]), float(box[2])};
+    Vec3 hi{float(box[3]), float(box[4]), float(box[5])};
+    painting._setPos(Vec3{(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2});
+    painting.mBuiltInComponents->mAABBShapeComponent->mAABB = AABB{lo, hi};
+#else
     painting._calculateActorPositionFromPlacementPosition(placement);
     painting._calculateAABB();
+#endif
     return fn(painting, owner);
 }
 
@@ -432,6 +464,7 @@ bool javaSurvives(BlockSource& source, BlockPos const& covered, Orientation dire
     return true;
 }
 
+#if GF_LL_VERSION < 2660
 /// Refused paintings described so far this session (the log keeps the first few).
 int gRefusalReports = 0;
 
@@ -486,6 +519,7 @@ void reportRefusal(BlockSource& source, Painting& painting, BlockPos const& cove
     log().info("{}", line);
 }
 
+#endif
 /// Spawns a painting of `motif` hanging at `pos` (the block it covers) facing `direction` (Java
 /// 2D data value, which Bedrock's HangingActor direction shares). upstream adds the painting once its
 /// spot check passed and Java keeps it while HangingEntity#survives holds: the painting hangs when
@@ -498,8 +532,10 @@ bool spawnPainting(BlockSource& source, BlockPos const& pos, Orientation directi
     if (!variant) return false;
     return withPainting(at, direction, motif, [&](Painting& painting, auto& owner) {
         bool java = javaSurvives(source, pos, direction, *variant, nullptr);
+#if GF_LL_VERSION < 2660
         bool game = painting._wouldSurvive(source, at, true);
         if (java != game) reportRefusal(source, painting, pos, at, direction, motif, java);
+#endif
         if (!java) return false;
         auto level = ll::service::getLevel();
         auto* added = level ? level->addEntity(source, std::move(owner)) : nullptr;
@@ -1388,6 +1424,7 @@ bool painting(Region& region, BlockPos const& pos, Orientation direction, std::s
 // own rules refuse it. For the paintings the kit hung (kJavaPaintingTag) Java's
 // HangingEntity#survives decides instead, as in upstream; every other painting keeps the game's rules.
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     StructurePaintingSurvivalHook,
     ll::memory::HookPriority::Normal,
@@ -1408,6 +1445,7 @@ namespace {
 bool gPaintingHooked = false;
 } // namespace
 
+#endif
 std::optional<bool> javaSurvives(Actor& actor) {
     auto hung    = describePainting(actor);
     auto variant = hung ? paintings::byId(hung->variant) : std::nullopt;
@@ -1419,6 +1457,20 @@ void install() {
     static bool handlers = false;
     if (!handlers) {
         handlers = true;
+#if GF_LL_VERSION >= 2660
+        // On 26.60 there is no wouldSurvive hook. For our tagged paintings, keep vanilla's
+        // countdown from expiring and perform the same periodic support check in the actor tick.
+        gf::entity::registerType("minecraft:painting", {.tick = [](Actor& actor) {
+            if (!actor.hasTag(kJavaPaintingTag)) return;
+            auto& painting = static_cast<Painting&>(actor);
+            painting.mTicksToWouldSurviveCheck = 100;
+            if (actor.getLevel().getCurrentTick().tickID % 100 != 0) return;
+            if (auto keep = javaSurvives(actor); keep && !*keep) {
+                painting.dropItem();
+                painting.remove();
+            }
+        }});
+#endif
         // a player opening a powered hopper: RandomizableContainer#unpackLootTable(player) from
         // createMenu, before vanilla opens it
         namespace ia = interactions;
@@ -1459,15 +1511,19 @@ void install() {
             if (it->contains("spawner")) indexSpawnerRecord(pos.dim, p, true);
         });
     }
+#if GF_LL_VERSION < 2660
     if (gPaintingHooked) return;
     StructurePaintingSurvivalHook::hook();
     gPaintingHooked = true;
+#endif
 }
 
 void uninstall() {
+#if GF_LL_VERSION < 2660
     if (!gPaintingHooked) return;
     StructurePaintingSurvivalHook::unhook();
     gPaintingHooked = false;
+#endif
 }
 
 bool pendingPaintingIntersects(int dim, double const (&box)[6]) {
