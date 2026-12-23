@@ -1165,7 +1165,18 @@ void applyLeashOverride(Actor& a, Store::Leash& ls) {
         ls.original = presets;
         ls.applied  = true;
     }
+#if GF_LL_VERSION >= 2660
+    if (presets.empty()) {
+        // No per-actor preset means the default 4 / 7 / 12 (docs/units/tgmove.md).
+        auto& preset = presets.emplace_back();
+        preset.mSoftDistance = 4.f;
+        preset.mHardDistance = 7.f;
+        preset.mMaxDistance = 12.f;
+        preset.mSpringType = SpringType::Bouncy;
+    }
+#else
     if (presets.empty()) presets.push_back(LeashableUtility::getPreset(a, *leash, nullptr)); // the default, made the mob's own
+#endif
     for (auto& preset : presets) {
         if (preset.mSoftDistance < kLeashFreeDistance) preset.mSoftDistance = kLeashFreeDistance;
         if (preset.mHardDistance < preset.mSoftDistance) preset.mHardDistance = preset.mSoftDistance;

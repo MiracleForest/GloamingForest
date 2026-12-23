@@ -65,6 +65,7 @@
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/actor/ActorEvent.h"
+#include "feature/ext/combat/VehicleDamage.h"
 #if GF_LL_VERSION >= 2660
 #include "mc/network/MinecraftPacketIds.h"
 #include "mc/network/MinecraftPackets.h"
@@ -1032,6 +1033,11 @@ ActorHurtResult runPipeline(Actor& self, ActorDamageSource const& source, float 
 } // namespace
 } // namespace gf::combat
 
+namespace gf::combat::ext {
+static VehicleHurt vehicleHurt;
+void setVehicleHurt(VehicleHurt handler) { vehicleHurt = std::move(handler); }
+} // namespace gf::combat::ext
+
 LL_TYPE_INSTANCE_HOOK(
     CombatHurtHook,
     ll::memory::HookPriority::Normal,
@@ -1043,7 +1049,15 @@ LL_TYPE_INSTANCE_HOOK(
     HurtParameters const&    params
 ) {
     if (isClientSide()) return origin(source, damage, params);
-    return gf::combat::runPipeline(*this, source, damage, [&](float amount) { return origin(source, amount, params); });
+    return gf::combat::runPipeline(*this, source, damage, [&](float amount) {
+#if GF_LL_VERSION >= 2660
+        if (gf::combat::ext::vehicleHurt && !getLevel().isClientSide() &&
+            (getTypeName().ends_with(":boat") || getTypeName().ends_with(":chest_boat"))) {
+            return gf::combat::ext::vehicleHurt(*this, [&] { return origin(source, amount, params); });
+        }
+#endif
+        return origin(source, amount, params);
+    });
 }
 
 // Damage that reaches a mob's (or player's) _hurt without Actor::hurt: the same pipeline. The

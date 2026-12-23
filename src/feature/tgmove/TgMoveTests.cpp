@@ -11,6 +11,7 @@
 #include "mc/deps/ecs/gamerefs_entity/EntityContext.h"
 #include "mc/deps/shared_types/legacy/actor/ArmorSlot.h"
 #include "mc/entity/components/BlockMovementSlowdownImmunityComponent.h"
+#include <algorithm>
 #include "mc/entity/components_json_legacy/LeashableComponent.h"
 #include "mc/entity/components_json_legacy/LeashablePreset.h"
 #include "mc/entity/components_json_legacy/NavigationComponent.h"
@@ -841,8 +842,17 @@ GF_REGISTER_SELFTEST("tgmove.leash", [](Context& ctx) -> ll::coro::CoroTask<> {
         if (auto* a = lv->fetchEntity(id, false)) {
             (void)sp.simulateInteract(*a);
             if (auto leash = a->getEntityContext().tryGetComponent<LeashableComponent>()) {
+#if GF_LL_VERSION >= 2660
+                if (leash->mPresets->empty()) {
+                    presets += "default ";
+                } else {
+                    auto const& pr = leash->mPresets->front();
+                    presets += num(pr.mSoftDistance).substr(0, 4) + "/" + num(pr.mHardDistance).substr(0, 4) + "/" + num(pr.mMaxDistance).substr(0, 4) + " ";
+                }
+#else
                 auto const& pr = LeashableUtility::getPreset(*a, *leash, &ctx.player());
                 presets += num(pr.mSoftDistance).substr(0, 4) + "/" + num(pr.mHardDistance).substr(0, 4) + "/" + num(pr.mMaxDistance).substr(0, 4) + " ";
+#endif
             }
         }
         co_await ctx.ticks(2);
@@ -896,7 +906,11 @@ GF_REGISTER_SELFTEST("tgmove.leash", [](Context& ctx) -> ll::coro::CoroTask<> {
     for (std::size_t i = 3; i < pigs.size(); ++i)
         if (auto* a = lv->fetchEntity(pigs[i], false))
             if (auto leash = a->getEntityContext().tryGetComponent<LeashableComponent>())
+#if GF_LL_VERSION >= 2660
+                if (!leash->mPresets->empty() && std::ranges::all_of(*leash->mPresets, [](auto const& p) { return p.mSoftDistance >= 6.f; })) ++freed;
+#else
                 if (LeashableUtility::getPreset(*a, *leash, &holder).mSoftDistance >= 6.0f) ++freed;
+#endif
     ctx.check(freed == 3, "the marked pigs' leash pulls only beyond 6 blocks (" + std::to_string(freed) + " of 3)");
     ctx.info("marked " + std::to_string(markedFar) + " / unmarked " + std::to_string(plainFar) + " pigs stayed more than 3 blocks away");
     // upstream: a marked mob within 6 blocks is not pathed to its holder; it may wander there by itself, so
@@ -904,7 +918,11 @@ GF_REGISTER_SELFTEST("tgmove.leash", [](Context& ctx) -> ll::coro::CoroTask<> {
     if (auto* a = lv->fetchEntity(loose, false)) {
         ctx.check(!a->hasTag(tm::kLeashOverrideTag), "the marker is dropped from a mob that is not leashed when it joins");
         if (auto leash = a->getEntityContext().tryGetComponent<LeashableComponent>())
+#if GF_LL_VERSION >= 2660
+            ctx.check(leash->mPresets->empty() || leash->mPresets->front().mSoftDistance < 6.f, "its own leash presets are back");
+#else
             ctx.check(LeashableUtility::getPreset(*a, *leash, nullptr).mSoftDistance < 6.0f, "its own leash presets are back");
+#endif
         a->despawn();
     } else {
         ctx.fail("the unleashed marked pig is gone");

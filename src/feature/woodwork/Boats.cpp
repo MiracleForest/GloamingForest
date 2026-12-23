@@ -28,6 +28,10 @@
 #include "mc/deps/core/math/Vec2.h"
 #include "mc/deps/core/math/Vec3.h"
 #include "mc/deps/ecs/gamerefs_entity/EntityContext.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/entity/components_json_legacy/ContainerComponent.h"
+#include "mc/world/Container.h"
+#endif
 #include "mc/legacy/ActorUniqueID.h"
 #include "mc/server/commands/CommandUtils.h"
 #include "mc/world/actor/Actor.h"
@@ -266,7 +270,14 @@ void checkFallDamage(Actor& boat) {
                 if (auto* b = level->fetchEntity(id, false)) {
                     b->removeAllPassengers(true, true);
                     // runtime identifier minecraft:chest_boat: the actor is the game's ChestBoat
+#if GF_LL_VERSION >= 2660
+                    if (chest) {
+                        if (auto comp = b->getEntityContext().tryGetComponent<ContainerComponent>())
+                            comp->mContainer.get().dropContents(b->getDimensionBlockSource(), b->getPosition(), true);
+                    }
+#else
                     if (chest) static_cast<ChestBoat*>(b)->_dropChestContents(b->getPosition());
+#endif
                     b->remove();
                 }
             });
