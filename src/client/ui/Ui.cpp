@@ -81,6 +81,9 @@
 #include "mc/world/item/ItemStackBase.h"
 
 #include "client/Client.h"
+#if GF_LL_VERSION >= 2660
+#include "feature/ext/item/Item.h"
+#endif
 #include "client/render/TexturePath.h"
 #include "feature/ext/ui/Client.h"
 #include "game/Items.h"
@@ -879,6 +882,23 @@ LL_TYPE_INSTANCE_HOOK(
     try {
         if (isNull()) return r;
         auto id = getTypeName();
+#if GF_LL_VERSION >= 2660
+        // The prefix helper was inlined. Recolour only the name, keeping the two
+        // versions of filtered player text separate and preserving italic names.
+        if (gf::item::ext::rarityOf(id) != gf::item::ext::Rarity::Common) {
+            auto color = gf::item::ext::rarityColor(gf::item::ext::rarityOf(*this));
+            auto recolor = [color](std::string& text) {
+                if (text.empty()) return;
+                std::size_t offset = 0;
+                while (offset + 2 < text.size() && text.compare(offset, 2, "\xc2\xa7") == 0 &&
+                       std::string_view("0123456789abcdefr").find(text[offset + 2]) != std::string_view::npos)
+                    offset += 3;
+                text.replace(0, offset, color);
+            };
+            recolor(r.mUnredactedString);
+            if (r.mRedactedString) recolor(*r.mRedactedString);
+        }
+#endif
         if (!gf::client::hasTooltips(id)) return r;
         auto stack = gf::game::items::make(id, std::max<int>(1, mCount), getAuxValue());
         if (!stack) return r;

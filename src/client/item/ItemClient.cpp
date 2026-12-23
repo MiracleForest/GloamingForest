@@ -528,6 +528,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
 }
 
+#if GF_LL_VERSION < 2660
 // The name colour of an item with a rarity (upstream's GLOAMING: dark green). As Java's
 // ItemStack#getDisplayName / getTooltipLines, a custom name keeps the rarity's colour and is italic.
 LL_TYPE_INSTANCE_HOOK(
@@ -548,6 +549,7 @@ LL_TYPE_INSTANCE_HOOK(
         return prefix;
     }
 }
+#endif
 
 // Bedrock's own effect HUD: a custom effect's carrier is not shown (the custom effect's icon is,
 // in Java's place); the instance is swapped out for the draw only.
@@ -642,12 +644,16 @@ public:
         load();
         ItemBarRenderHook::hook();
         ItemBarBatchHook::hook();
+#if GF_LL_VERSION < 2660
         ItemRarityPrefixHook::hook();
+#endif
         ItemEffectHudHook::hook();
     }
     void uninstall() {
         ItemEffectHudHook::unhook();
+#if GF_LL_VERSION < 2660
         ItemRarityPrefixHook::unhook();
+#endif
         ItemBarBatchHook::unhook();
         ItemBarRenderHook::unhook();
     }

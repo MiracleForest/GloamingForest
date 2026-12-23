@@ -1283,6 +1283,24 @@ LL_TYPE_INSTANCE_HOOK(
 
 // Armour hiding (hideArmor; upstream's ArmorHooks#cancelArmorRendering): the game asks whether a worn
 // stack's attachable is drawn on its wearer.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    RenderArmorHook, ll::memory::HookPriority::Normal, DataDrivenModel, &DataDrivenModel::renderAttachable,
+    void, ItemStack const& itemInstance, AttachableSlotIndex const& slot, RenderParams& params, Actor& actor
+) {
+    if (static_cast<int>(slot) < static_cast<int>(AttachableSlotIndex::CarriedItem)) {
+        auto& registry = r::reg();
+        ++registry.armorAsked;
+        try {
+            if (registry.anyArmor.load(std::memory_order_relaxed) && r::armorHidden(itemInstance)) {
+                ++registry.armorHidden;
+                return;
+            }
+        } catch (...) {}
+    }
+    origin(itemInstance, slot, params, actor);
+}
+#else
 LL_TYPE_STATIC_HOOK(
     RenderArmorHook,
     ll::memory::HookPriority::Normal,
@@ -1315,6 +1333,7 @@ LL_TYPE_STATIC_HOOK(
     } catch (...) {}
     return draw;
 }
+#endif
 
 LL_TYPE_INSTANCE_HOOK(
     RenderItemInHandHook,

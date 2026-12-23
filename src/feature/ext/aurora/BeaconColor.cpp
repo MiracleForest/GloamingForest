@@ -149,7 +149,11 @@ void recolour(BeaconBlockActor& beacon, BlockSource& region) {
 
 } // namespace
 
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(AuroraBeaconSectionsHook, ll::memory::HookPriority::Normal, BeaconBlockActor, &BeaconBlockActor::checkShape, void, ::BlockSource& region) {
+#else
 LL_TYPE_INSTANCE_HOOK(AuroraBeaconSectionsHook, ll::memory::HookPriority::Normal, BeaconBlockActor, &BeaconBlockActor::generateBeamSections, void, ::BlockSource& region) {
+#endif
     origin(region);
     recolour(*this, region);
 }
