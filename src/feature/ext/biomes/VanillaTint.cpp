@@ -192,6 +192,32 @@ dispatch(Block const& block, BlockSource& region, BlockPos const& pos, BiomeTint
 
 BlockSource* tintRegion() { return tlRegion; }
 
+#if GF_LL_VERSION >= 2660
+mce::Color resolveTint(Block const& block, BlockSource& region, BlockPos const& pos, BiomeTintCache const* cache,
+                       TintMethod method, mce::Color game) {
+    if (tlDepth) return game;
+    if (method == TintMethod::DefaultFoliage) {
+        return dispatch(block, region, pos, cache, method, game).value_or(game);
+    }
+    if (method == TintMethod::Water) {
+        if (auto rgb = client::biomes::waterAt(region, pos, rgbOf(game))) {
+            gWaterDrawn.fetch_add(1, std::memory_order_relaxed);
+            return colorOf(*rgb, game.a);
+        }
+    }
+    return game;
+}
+
+bool plantMaterial(std::string const& texture) {
+    for (auto name : client::biomes::gloamingGrassTextures()) {
+        if (texture != name) continue;
+        gPlantTints.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+    return false;
+}
+#endif
+
 std::uint64_t vanillaTintsApplied() { return gApplied.load(std::memory_order_relaxed); }
 
 } // namespace gf::biomes::ext
@@ -220,6 +246,7 @@ LL_TYPE_INSTANCE_HOOK(
     return game;
 }
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     VanillaFoliageTintHook,
     ll::memory::HookPriority::Normal,
@@ -353,6 +380,7 @@ LL_TYPE_INSTANCE_HOOK(
     origin(materialInstance, atlasItemManager, textureShiftManager, experiments, fromBlockItemVisualComponent);
 }
 
+#endif
 // BiomeSpecialEffects#waterColor of upstream's biomes (the game's water colour lookup by biome).
 LL_STATIC_HOOK(
     GloamingWaterColorHook,
@@ -378,6 +406,10 @@ LL_STATIC_HOOK(
 struct VanillaTintModule {
     void install() {
         int a = VanillaGrassTintHook::hook();
+#if GF_LL_VERSION >= 2660
+        int d = GloamingWaterColorHook::hook();
+        gf::log().info("biomes: grass {}, water {}, foliage via position resolver; native leaf seasons", a, d);
+#else
         int b = VanillaFoliageTintHook::hook();
         int c = GloamingLeavesSeasonsHook::hook() | GloamingLeavesLayerHook::hook();
         int d = GloamingWaterColorHook::hook() | GloamingWaterTessellationHook::hook();
@@ -390,14 +422,17 @@ struct VanillaTintModule {
             d == 0 ? "ok" : "failed",
             e == 0 ? "ok" : "failed"
         );
+#endif
     }
     void uninstall() {
+#if GF_LL_VERSION < 2660
         GloamingWaterTessellationHook::unhook();
         GloamingPlantTintMethodHook::unhook();
-        VanillaGrassTintHook::unhook();
         VanillaFoliageTintHook::unhook();
         GloamingLeavesSeasonsHook::unhook();
         GloamingLeavesLayerHook::unhook();
+#endif
+        VanillaGrassTintHook::unhook();
         GloamingWaterColorHook::unhook();
     }
 };

@@ -50,6 +50,18 @@ std::shared_ptr<Registry const> registry() {
 /// The item atlas rectangle of `key` into `out` (false, `out` empty, when the atlas has no such entry: a
 /// zero-size rectangle). TextureUVCoordinateSet has no copy constructor of its own: default-constructed,
 /// then assigned.
+#if GF_LL_VERSION >= 2660
+// Let the game resolve the entry against the current atlas. Restrict the override
+// to this draw and stack, including when the renderer recursively draws another item.
+struct LayerScope {
+    ItemStackBase const& stack;
+    std::string const& key;
+    LayerScope const* previous;
+    inline static thread_local LayerScope const* current = nullptr;
+    LayerScope(ItemStackBase const& s, std::string const& k) : stack(s), key(k), previous(current) { current = this; }
+    ~LayerScope() { current = previous; }
+};
+#else
 bool atlasUv(std::string const& key, std::optional<TextureUVCoordinateSet>& out) {
     out.reset();
     try {
@@ -63,6 +75,7 @@ bool atlasUv(std::string const& key, std::optional<TextureUVCoordinateSet>& out)
         return false;
     }
 }
+#endif
 
 std::optional<IconLayers> layersOf(ItemStack const& item) {
     try {
@@ -149,6 +162,15 @@ LL_TYPE_INSTANCE_HOOK(
     if (!layers) return call(customIconUVCoords);
     ++tc::gDepth;
     try {
+#if GF_LL_VERSION >= 2660
+        auto draw = [&](std::string const& key) {
+            tc::LayerScope scope(item, key);
+            call(std::nullopt);
+        };
+        if (layers->base.empty()) call(customIconUVCoords);
+        else draw(layers->base);
+        for (auto const& key : layers->overlays) draw(key);
+#else
         // the base: our atlas entry, else whatever icon the caller resolved (its own custom UVs)
         std::optional<TextureUVCoordinateSet> base;
         if (!layers->base.empty() && !tc::atlasUv(layers->base, base)) tc::warnOnce(layers->base);
@@ -163,6 +185,7 @@ LL_TYPE_INSTANCE_HOOK(
             }
             origin(renderContext, itemRenderChunkType, item, x, y, lightMultiplier, alphaMultiplier, scale, frame, false, zOrder, uv);
         }
+#endif
         if (tc::gLayered.fetch_add(1) < 3)
             gf::log().info("tgear: icon of {} drawn with {} overlay layer(s){}", item.getTypeName(), layers->overlays.size(), layers->base.empty() ? "" : " on " + layers->base);
     } catch (...) {}
@@ -185,6 +208,13 @@ LL_TYPE_INSTANCE_HOOK(
     try {
         if (!tc::gInfoSeen.load(std::memory_order_relaxed) && !tc::gInfoSeen.exchange(true)) gf::log().info("tgear: icon info pass reached (ComponentItem::getIconInfo, first item {})", item.isNull() ? std::string("none") : item.getTypeName());
         if (item.isNull()) return info;
+#if GF_LL_VERSION >= 2660
+        if (auto layer = tc::LayerScope::current; layer && &item == &layer->stack) {
+            info.mIconName.get() = layer->key;
+            info.mIconFrame = 0;
+            return info;
+        }
+#endif
         auto layers = tc::layersOf(static_cast<ItemStack const&>(item));
         tc::tracePass("getIconInfo", item, layers.has_value());
         if (!layers || layers->base.empty()) return info;
@@ -195,6 +225,7 @@ LL_TYPE_INSTANCE_HOOK(
     return info;
 }
 
+#if GF_LL_VERSION < 2660
 // The UI's geometry atlas draws a slot icon once per item handle and caches the tile by the handle's
 // hash, which knows the item, not its layers: the layers' key is mixed into the hash, so a broken vest
 // and a plain one, or two different sets of modifiers, get tiles of their own.
@@ -240,6 +271,7 @@ LL_TYPE_STATIC_HOOK(
     return origin(item);
 }
 
+#endif
 LL_STATIC_HOOK(
     TgearBindingsProbeHook,
     ll::memory::HookPriority::Normal,
@@ -283,19 +315,26 @@ LL_TYPE_INSTANCE_HOOK(
 namespace gf::ext::tgear::client {
 
 void installIconHooks() {
-    int gui = TgearGuiIconHook::hook(), handle = TgearItemHandleHook::hook(), info = TgearIconInfoHook::hook();
+    int gui = TgearGuiIconHook::hook(), info = TgearIconInfoHook::hook();
     TgearGuiNewProbeHook::hook();
+#if GF_LL_VERSION < 2660
+    int handle = TgearItemHandleHook::hook();
     TgearRenderInfoProbeHook::hook();
+#else
+    constexpr auto handle = "engine cache";
+#endif
     TgearBindingsProbeHook::hook();
     static std::atomic<bool> told{false};
     if (!told.exchange(true)) gf::log().info("tgear: icon hooks installed (gui {}, tile {}, info {})", gui, handle, info);
 }
 void uninstallIconHooks() {
     TgearGuiNewProbeHook::unhook();
+#if GF_LL_VERSION < 2660
     TgearRenderInfoProbeHook::unhook();
+    TgearItemHandleHook::unhook();
+#endif
     TgearBindingsProbeHook::unhook();
     TgearIconInfoHook::unhook();
-    TgearItemHandleHook::unhook();
     TgearGuiIconHook::unhook();
 }
 

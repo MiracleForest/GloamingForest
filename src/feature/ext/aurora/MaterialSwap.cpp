@@ -32,12 +32,46 @@ int  swapsMade() { return made().load(); }
 #include "mc/world/level/block/TintMethod.h"
 #include "mc/world/level/block/components/BlockMaterialInstance.h"
 #include "mc/world/level/block/components/BlockMaterialInstancesComponent.h"
+#if GF_LL_VERSION >= 2660
+#include "feature/ext/biomes/Biomes.h"
+#include "mc/world/level/block/components/BlockMaterialInstancesDescription.h"
+#endif
 
 #include "mod/Log.h"
 #include "mod/Module.h"
 
 namespace gf::feature::ext::aurora::materials {
 
+#if GF_LL_VERSION >= 2660
+// MaterialRepository is private on this line. Supply the texture and tint together
+// when the engine creates a material description, before any atlas lookup.
+using DescriptionCtor = void* (BlockMaterialInstancesDescription::*)(
+    std::string const&, BlockRenderLayer, float, bool, TintMethod, bool, bool, bool, bool);
+LL_TYPE_INSTANCE_HOOK(
+    AuroraMaterialSwapHook,
+    ll::memory::HookPriority::Normal,
+    BlockMaterialInstancesDescription,
+    static_cast<DescriptionCtor>(&BlockMaterialInstancesDescription::$ctor),
+    void*,
+    std::string const& texture,
+    BlockRenderLayer layer,
+    float ao,
+    bool dimming,
+    TintMethod tint,
+    bool rotate,
+    bool variations,
+    bool masked,
+    bool dither
+) {
+    auto it = swaps().find(texture);
+    if (it != swaps().end()) {
+        made().fetch_add(1, std::memory_order_relaxed);
+        return origin(it->second, layer, ao, dimming, TintMethod::Water, rotate, variations, masked, dither);
+    }
+    if (tint == TintMethod::None && ::gf::biomes::ext::plantMaterial(texture)) tint = TintMethod::Grass;
+    return origin(texture, layer, ao, dimming, tint, rotate, variations, masked, dither);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     AuroraMaterialSwapHook,
     ll::memory::HookPriority::Normal,
@@ -65,6 +99,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
     origin(materialInstance, atlasItemManager, textureShiftManager, experiments, fromBlockItemVisualComponent);
 }
+#endif
 
 namespace {
 struct MaterialSwapModule {
