@@ -5,6 +5,13 @@
 #include <chrono>
 #include <shared_mutex>
 
+#if GF_LL_VERSION >= 2660
+// The SDK exports the constructor but not every entry in VoidGenerator's vtable. Do not
+// emit a second base vtable for its inline destructor; the game owns the original one.
+class __declspec(novtable) VoidGenerator;
+#include "mc/world/level/biome/source/BiomeArea.h"
+#endif
+
 #include "ll/api/memory/Hook.h"
 #include "ll/api/service/Bedrock.h"
 
@@ -69,10 +76,29 @@ std::optional<std::pair<int, int>> centerOf(ChunkViewSource& view) {
 class GloamingGenerator final : public VoidGenerator {
 public:
     GloamingGenerator(Dimension& dimension, BiomeIdType defaultBiome) : VoidGenerator(dimension, defaultBiome), mDim(dimension) {
+#if GF_LL_VERSION >= 2660
+        mVanilla = std::make_unique<VoidGenerator>(dimension, defaultBiome);
+#endif
         ++gActive;
         setGloamingHeight(minYOf(dimension), maxYOf(dimension));
     }
     ~GloamingGenerator() override { --gActive; }
+
+#if GF_LL_VERSION >= 2660
+    // Dispatch the remaining vanilla queries through a game-constructed instance. The actual
+    // chunk generation, structure pass and decoration are still handled by this generator.
+    BiomeSource const& getBiomeSource() const override { return *mBiomeSource; }
+    BlockPos findSpawnPosition() const override { return mVanilla->findSpawnPosition(); }
+    BiomeArea getBiomeArea(BoundingBox const& area, uint scale) const override {
+        return mVanilla->getBiomeArea(area, scale);
+    }
+    BlockVolumeDimensions getBlockVolumeDimensions() const override { return mVanilla->getBlockVolumeDimensions(); }
+    void decorateWorldGenLoadChunk(
+        Biome const& biome, LevelChunk& chunk, BlockVolumeTarget& target, Random& random, ChunkPos const& pos
+    ) const override {
+        mVanilla->decorateWorldGenLoadChunk(biome, chunk, target, random, pos);
+    }
+#endif
 
     void loadChunk(LevelChunk& lc, bool) override {
         auto start = std::chrono::steady_clock::now();
@@ -126,6 +152,9 @@ public:
 
 private:
     Dimension& mDim;
+#if GF_LL_VERSION >= 2660
+    std::unique_ptr<WorldGenerator> mVanilla;
+#endif
 };
 
 } // namespace

@@ -738,15 +738,28 @@ void setProperty(Actor& actor, std::string const& name, PropertyValue const& val
         if (warned.insert(actor.getTypeName()).second) log().warn("entity: {} declares no properties ({})", actor.getTypeName(), name);
         return;
     }
+#if GF_LL_VERSION >= 2660
+    auto hash = HashedString::computeHash(name);
+    bool queued = std::visit([&]<typename T>(T const& x) {
+        if constexpr (std::is_same_v<T, bool>) return ActorPropertyUtils::tryQueueBoolValue(*props, actor, hash, x);
+        else if constexpr (std::is_same_v<T, int>) return ActorPropertyUtils::tryQueueIntValue(*props, actor, hash, x);
+        else if constexpr (std::is_same_v<T, float>) return ActorPropertyUtils::tryQueueFloatValue(*props, actor, hash, x);
+        else return ActorPropertyUtils::tryQueueEnumIndexValueByString(*props, actor, hash, x);
+    }, value);
+#else
     std::variant<int, float, bool, std::string> v;
     std::visit([&](auto const& x) { v = x; }, value);
-    if (!ActorPropertyUtils::tryQueueVariantValue(*props, actor, HashedString::computeHash(name), v)) {
+    bool queued = ActorPropertyUtils::tryQueueVariantValue(*props, actor, HashedString::computeHash(name), v);
+#endif
+    if (!queued) {
         static std::set<std::string> warned;
         if (warned.insert(actor.getTypeName() + "|" + name).second)
             log().warn("entity: {} has no property {} of that type", actor.getTypeName(), name);
         return;
     }
+#if GF_LL_VERSION < 2660
     actor._applyPendingPropertyChanges();
+#endif
 }
 
 void addGoal(Mob& mob, int priority, GoalPtr goal) {

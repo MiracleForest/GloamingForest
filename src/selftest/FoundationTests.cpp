@@ -382,7 +382,7 @@ GF_REGISTER_SELFTEST("core.boss_capture", [](Context& ctx) -> ll::coro::CoroTask
     auto& boss          = static_cast<BossEventPacket&>(*packet);
     boss.mBossID->rawID = ctx.player().getOrCreateUniqueID().rawID;
     boss.mEventType     = BossEventUpdateType::Add;
-    boss.mName->set(std::string("core.packet"));
+    boss.mName.get() = std::string("core.packet");
     boss.mHealthPercent = 0.25f;
     packet->sendTo(ctx.player());
     co_await ctx.ticks(1);

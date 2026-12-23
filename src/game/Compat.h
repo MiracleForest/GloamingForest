@@ -76,6 +76,9 @@ void addModifier(AttributeInstance& instance, AttributeModifier const& modifier,
 /// Actor::executeEvent: there it is ActorDefinitionDescriptor::executeEvent, which it runs.
 bool executeEvent(Actor& actor, std::string const& name, VariantParameterList const& params);
 
+void setLastHurtByMob(Mob& mob, Mob* attacker);
+[[nodiscard]] bool canSeeSkyFromBelowWater(BlockSource& region, BlockPos pos);
+
 /// Mob::mSwinging (26.60: the hand that swings, if any).
 [[nodiscard]] bool isSwinging(Mob const& mob);
 

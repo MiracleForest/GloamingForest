@@ -175,7 +175,10 @@ std::optional<float> hurtDamage(ActorHurtResult const& result) {
 
 void addModifier(AttributeInstance& instance, AttributeModifier const& modifier, AttributeModificationContext context) {
 #if GF_LL_VERSION >= 2660
-    instance.addModifier(std::make_shared<AttributeModifier>(modifier), context);
+    auto copy = std::make_shared<AttributeModifier>(
+        *modifier.mId, *modifier.mName, modifier.mAmount, modifier.mOperation, modifier.mOperand, modifier.mSerialize
+    );
+    instance.addModifier(std::move(copy), context);
 #else
     instance.addModifier(modifier, context);
 #endif
@@ -186,6 +189,26 @@ bool executeEvent(Actor& actor, std::string const& name, VariantParameterList co
     return ActorDefinitionDescriptor::executeEvent(actor, name, params);
 #else
     return actor.executeEvent(name, params);
+#endif
+}
+
+void setLastHurtByMob(Mob& mob, Mob* attacker) {
+#if GF_LL_VERSION >= 2660
+    mob.mLastHurtByMobId.get() = attacker ? attacker->getOrCreateUniqueID() : ActorUniqueID{};
+    mob.mLastHurtByMobTime     = attacker ? 100 : 0;
+    mob.mLastHurtByMobTimestamp = mob.mTickCount;
+#else
+    mob.setLastHurtByMob(attacker);
+#endif
+}
+
+bool canSeeSkyFromBelowWater(BlockSource& region, BlockPos pos) {
+#if GF_LL_VERSION >= 2660
+    // Water above the target does not count as a roof.
+    while (pos.y < region.getMaxHeight() && region.getBlock(pos).getTypeName() == "minecraft:water") ++pos.y;
+    return region.canSeeSky(pos);
+#else
+    return region.canSeeSkyFromBelowWater(pos);
 #endif
 }
 

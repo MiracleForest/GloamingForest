@@ -5,6 +5,7 @@
 // Fixtures: gf_test:boss (behaviour and boss only while a FixtureScope lives) and gf_test:boss_part
 // (assets/test), vanilla mobs.
 
+#include "game/Compat.h"
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
@@ -480,7 +481,7 @@ GF_REGISTER_SELFTEST("entity.goal_breath", [](Context& ctx) -> ll::coro::CoroTas
         ~Unregister() { ge::ext::onBreathAttack("gf_test:boss", nullptr); }
     } unregister;
     ge::seedForTest(*mob, 4321);
-    mob->setLastHurtByMob(p);
+    gf::game::compat::setLastHurtByMob(*mob, p);
     auto goal = ge::goals::breath(*mob, {.range = 5.0f, .durationTicks = 40, .chance = 0.07f});
     bool use  = false;
     for (int i = 0; i < 400 && !use; ++i) use = goal->canUse();

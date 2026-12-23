@@ -9,6 +9,7 @@
 
 #ifdef GF_CLIENT
 
+#include "client/render/Quad.h"
 #include "client/atmosphere/Draw.h"
 
 #include <algorithm>
@@ -156,7 +157,7 @@ mce::TexturePtr const* texture(std::string const& path) {
         } catch (...) {}
     }
     if (!fetch) return e.ptr;
-    if (!e.ptr) e.ptr = new mce::TexturePtr();
+    if (!e.ptr) e.ptr = new mce::TexturePtr(group->getTexture(location, false, std::nullopt, cg::TextureSetLayerType::Color));
     e.generation = tc.generation;
     e.checked    = now;
     if (white) {
@@ -289,7 +290,7 @@ void drawTintedQuads(ScreenContext& screen, mce::MaterialPtr const& material, mc
     for (std::size_t i = 0; i + 3 < quads.size(); i += 4) {
         auto const* q = &quads[i];
         tess.color((q[0].r + q[1].r + q[2].r + q[3].r) / 4, (q[0].g + q[1].g + q[2].g + q[3].g) / 4, (q[0].b + q[1].b + q[2].b + q[3].b) / 4, (q[0].a + q[1].a + q[2].a + q[3].a) / 4);
-        tess.simpleQuad(Vec3{q[0].x, q[0].y, q[0].z}, Vec2{0, 0}, Vec3{q[1].x, q[1].y, q[1].z}, Vec2{1, 0}, Vec3{q[2].x, q[2].y, q[2].z}, Vec2{1, 1}, Vec3{q[3].x, q[3].y, q[3].z}, Vec2{0, 1});
+        gf::client::render::quad(tess,Vec3{q[0].x, q[0].y, q[0].z}, Vec2{0, 0}, Vec3{q[1].x, q[1].y, q[1].z}, Vec2{1, 0}, Vec3{q[2].x, q[2].y, q[2].z}, Vec2{1, 1}, Vec3{q[3].x, q[3].y, q[3].z}, Vec2{0, 1});
     }
     std::variant<std::monostate, mce::TexturePtr, mce::ClientTexture, mce::ServerTexture> variant{tex};
     MeshHelpers::renderMeshImmediately(screen, tess, material, variant, OffscreenCaptureDescription{});
@@ -299,12 +300,11 @@ void drawColumns(ScreenContext& screen, mce::MaterialPtr const& material, mce::T
     if (columns.empty()) return;
     Tessellator&      tess = screen.tessellator;
     WhiteShaderColour white(screen);
-    tess.begin(Tessellator::DebugContextCallback{}, mce::PrimitiveMode::QuadList, 0, false);
     int        quads = 0;
     bool const vv    = vibrantVisuals();
     for (auto const& c : columns) {
         float br = c.fullBright ? 1.0f : brightness;
-        tess.color(std::clamp(c.color.r * br, 0.f, 1.f), std::clamp(c.color.g * br, 0.f, 1.f), std::clamp(c.color.b * br, 0.f, 1.f), std::clamp(c.alpha, 0.f, 1.f));
+
         // u: one repeat across the width, split where it wraps
         struct USeg {
             float s0, s1, tu0, tu1;
@@ -324,6 +324,8 @@ void drawColumns(ScreenContext& screen, mce::MaterialPtr const& material, mce::T
         for (float k = std::floor(vlo); k < vhi; k += 1.f) {
             float a = std::max(vlo, k), b = std::min(vhi, k + 1.f);
             if (b - a < 1e-5f) continue;
+            if (!quads) tess.begin(Tessellator::DebugContextCallback{}, mce::PrimitiveMode::QuadList, 0, false);
+            tess.color(std::clamp(c.color.r * br, 0.f, 1.f), std::clamp(c.color.g * br, 0.f, 1.f), std::clamp(c.color.b * br, 0.f, 1.f), std::clamp(c.alpha, 0.f, 1.f));
             float ya = c.y0 + (c.y1 - c.y0) * (a - c.v0) / dv;
             float yb = c.y0 + (c.y1 - c.y0) * (b - c.v0) / dv;
             float ta = a - k, tb = b - k;
@@ -332,15 +334,12 @@ void drawColumns(ScreenContext& screen, mce::MaterialPtr const& material, mce::T
                 float       x0 = c.x0 + (c.x1 - c.x0) * s.s0, z0 = c.z0 + (c.z1 - c.z0) * s.s0;
                 float       x1 = c.x0 + (c.x1 - c.x0) * s.s1, z1 = c.z0 + (c.z1 - c.z0) * s.s1;
                 if (vv && c.fullBright) tess.mNextMERS = 0x00FFFF00u; // Vibrant Visuals: upstream's full-bright columns glow
-                tess.simpleQuad(Vec3{x0, ya, z0}, Vec2{s.tu0, ta}, Vec3{x1, ya, z1}, Vec2{s.tu1, ta}, Vec3{x1, yb, z1}, Vec2{s.tu1, tb}, Vec3{x0, yb, z0}, Vec2{s.tu0, tb});
+                gf::client::render::quad(tess,Vec3{x0, ya, z0}, Vec2{s.tu0, ta}, Vec3{x1, ya, z1}, Vec2{s.tu1, ta}, Vec3{x1, yb, z1}, Vec2{s.tu1, tb}, Vec3{x0, yb, z0}, Vec2{s.tu0, tb});
                 ++quads;
             }
         }
     }
-    if (quads == 0) {
-        tess.clear();
-        return;
-    }
+    if (quads == 0) return;
     std::variant<std::monostate, mce::TexturePtr, mce::ClientTexture, mce::ServerTexture> variant{tex};
     MeshHelpers::renderMeshImmediately(screen, tess, material, variant, OffscreenCaptureDescription{});
 }

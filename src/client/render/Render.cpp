@@ -42,6 +42,7 @@
 
 #ifdef GF_CLIENT
 
+#include "client/render/Quad.h"
 #include "client/render/Render.h"
 
 #include <algorithm>
@@ -567,8 +568,8 @@ void drawGeo(RenderContext& ctx, std::string const& geoId, std::string const& te
     auto v2 = [](std::array<float, 2> const& t) { return Vec2{t[0], t[1]}; };
     for (auto const& q : model->quads) {
         // both windings: the material culls, and mirrored geometry flips the winding
-        tess.simpleQuad(v3(q.pos[0]), v2(q.uv[0]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[3]), v2(q.uv[3]));
-        tess.simpleQuad(v3(q.pos[3]), v2(q.uv[3]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[0]), v2(q.uv[0]));
+        gf::client::render::quad(tess,v3(q.pos[0]), v2(q.uv[0]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[3]), v2(q.uv[3]));
+        gf::client::render::quad(tess,v3(q.pos[3]), v2(q.uv[3]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[0]), v2(q.uv[0]));
     }
     TextureVariant variant{*tex};
     MeshHelpers::renderMeshImmediately(screen, tess, *material, variant, OffscreenCaptureDescription{});
@@ -1089,8 +1090,8 @@ void drawMapQuad(ScreenContext& screen, mce::MaterialPtr const& material, mce::T
     tess.begin(Tessellator::DebugContextCallback{}, mce::PrimitiveMode::QuadList, 8, false);
     tess.color(1.f, 1.f, 1.f, 1.f);
     Vec2 tl{icon.u0, icon.v0}, tr{icon.u1, icon.v0}, br{icon.u1, icon.v1}, bl{icon.u0, icon.v1};
-    tess.simpleQuad(Vec3{-1, 1, z}, tl, Vec3{1, 1, z}, tr, Vec3{1, -1, z}, br, Vec3{-1, -1, z}, bl);
-    tess.simpleQuad(Vec3{-1, -1, z}, bl, Vec3{1, -1, z}, br, Vec3{1, 1, z}, tr, Vec3{-1, 1, z}, tl);
+    gf::client::render::quad(tess,Vec3{-1, 1, z}, tl, Vec3{1, 1, z}, tr, Vec3{1, -1, z}, br, Vec3{-1, -1, z}, bl);
+    gf::client::render::quad(tess,Vec3{-1, -1, z}, bl, Vec3{1, -1, z}, br, Vec3{1, 1, z}, tr, Vec3{-1, 1, z}, tl);
     TextureVariant variant{tex};
     MeshHelpers::renderMeshImmediately(screen, tess, material, variant, OffscreenCaptureDescription{});
 }

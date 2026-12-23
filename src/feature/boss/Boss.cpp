@@ -464,7 +464,7 @@ void sendBossEvent(Player& player, std::int64_t bossId, BossEventUpdateType type
     auto& p           = static_cast<BossEventPacket&>(*packet);
     p.mBossID->rawID  = bossId;
     p.mEventType      = type;
-    p.mName->set(name);
+    p.mName.get() = std::string(name);
     p.mHealthPercent = percent;
     p.mColor         = static_cast<BossBarColor>(color);
     p.mOverlay       = static_cast<BossBarOverlay>(overlay);

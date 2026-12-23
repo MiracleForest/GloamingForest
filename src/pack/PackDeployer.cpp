@@ -23,6 +23,8 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
+#include <shared_mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -129,12 +131,21 @@ void appendNamesToServerLanguage(std::vector<fs::path> const& rpDirs) {
         }
     }
     if (names.empty()) return;
-    std::string merged;
-    for (auto const& [key, value] : names) merged += key + "=" + value + "\n";
     // The API hands out the shared localization as const. BDS enables mods right after "Server
     // started", before any player can have joined, on the server thread: the same moment the game
     // appends pack languages itself. Appending again (a reload) writes the same values.
+#if GF_LL_VERSION >= 2660
+    auto& loc = const_cast<Localization&>(*current);
+    {
+        std::unique_lock lock(*loc.mCaseSensitiveCacheMutex);
+        for (auto const& [key, value] : names) loc.mStrings->insert_or_assign(key, value);
+        loc.mCaseSensitiveCache->clear();
+    }
+#else
+    std::string merged;
+    for (auto const& [key, value] : names) merged += key + "=" + value + "\n";
     const_cast<Localization&>(*current).appendTranslations(merged, {}, {}, "");
+#endif
     log().info("added {} resource pack names to the server language {} ({} files)", names.size(), code, files);
 }
 } // namespace

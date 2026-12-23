@@ -730,7 +730,7 @@ void doTantrumDamageEffects(Mob& m) {
     for (auto* a : actorsIn(region, below)) {
         if (a->isPlayer()) {
             auto fp = a->getFeetPos();
-            if (region.canSeeSkyFromBelowWater(BlockPos{int(std::floor(fp.x)), int(std::floor(fp.y)), int(std::floor(fp.z))}))
+            if (gf::game::compat::canSeeSkyFromBelowWater(region, BlockPos{int(std::floor(fp.x)), int(std::floor(fp.y)), int(std::floor(fp.z))}))
                 combat::hurt(*a, 3.0f, "gloamingforest:ghast_tear", &m, &m);
         } else if (typeOf(*a) == id::Ghastling) {
             push(*a, Vec3{0.0f, 1.0f, 0.0f});

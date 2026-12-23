@@ -115,7 +115,7 @@ void inspectPacket(Packet const& packet) {
     BossEvent   e;
     e.bossId  = p.mBossID->rawID;
     e.type    = bossEventType(p.mEventType);
-    e.name    = p.getUnredactedName();
+    e.name    = p.mName->mUnredactedString;
     e.percent = p.mHealthPercent;
     e.color   = static_cast<int>(static_cast<uchar>(p.mColor));
     e.overlay = static_cast<int>(static_cast<uchar>(p.mOverlay));

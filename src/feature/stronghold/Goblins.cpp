@@ -18,6 +18,7 @@
 // angle, the heavy spear, the rider's melee, the block-and-chain swing and throw, the helmet crab's
 // blue variant and AlwaysWatchTargetGoal, the armour attributes Bedrock mobs lack, and the sounds
 // that depend on state (the lower knight's muffled voice).
+#include "game/Compat.h"
 #include "feature/stronghold/Goblins.h"
 
 #include <algorithm>
@@ -177,7 +178,7 @@ bool takeHitOnShield(Mob& upper, Actor* attacker, float amount) {
     if (amount > 10.0F) damageShield(upper);
     else playSound(upper, "minecraft:item.shield.block", 1.0F, 0.8F + r.nextFloat() * 0.4F);
     // knockback(0, d0 / 4, d1 / 4): a strength of 0 moves nothing; the attacker is remembered
-    if (attacker && attacker->hasCategory(ActorCategory::Mob)) upper.setLastHurtByMob(fe::asMob(*attacker));
+    if (attacker && attacker->hasCategory(ActorCategory::Mob)) gf::game::compat::setLastHurtByMob(upper, fe::asMob(*attacker));
     return true;
 }
 
