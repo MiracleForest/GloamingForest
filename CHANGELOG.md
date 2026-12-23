@@ -5,6 +5,10 @@ All notable changes to GloamingForest are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Target Minecraft 1.26.60 / LeviLamina 26.60.14 by default on Windows x64 BDS and clients. Keep the 1.26.51 / 26.51.7 builds as `26_51`.
+
 ## [0.1.0] - 2026-11-14
 
 First public release, for Minecraft 1.26.51 with LeviLamina 26.51.x, on dedicated servers (BDS) and on clients

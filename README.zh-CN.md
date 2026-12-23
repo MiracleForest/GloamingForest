@@ -20,8 +20,8 @@ GloamingForest 为 Minecraft 基岩版带来薄暮森林：一个由幽暗林地
 
 | | |
 |---|---|
-| Minecraft | 基岩版 1.26.51 |
-| LeviLamina | 26.51.x（lip 变体 `26_51`，默认） |
+| Minecraft | 基岩版 1.26.60（默认）或 1.26.51 |
+| LeviLamina | 26.60.14（`26_60`，默认）或 26.51.7（`26_51`） |
 | 参照 | [NOTICE](NOTICE) 中锁定的 Java 源码（版本 4.8，提交 `9e40a757`） |
 | 平台 | Windows x64：BDS（`server`）与客户端（`client`） |
 
@@ -32,12 +32,13 @@ GloamingForest 为 Minecraft 基岩版带来薄暮森林：一个由幽暗林地
 
 ```sh
 lip install github.com/MiracleForest/GloamingForest          # 最新的受支持 LeviLamina 版本线
+lip install github.com/MiracleForest/GloamingForest#26_60    # LeviLamina 26.60（Minecraft 1.26.60）
 lip install github.com/MiracleForest/GloamingForest#26_51    # LeviLamina 26.51（Minecraft 1.26.51）
 ```
 
 lip 会按工作区选择服务端或客户端构建。手动安装：每个发行版为每一端和每条 LeviLamina 版本线提供一个 ZIP，
-`gloamingforest-<server|client>-win-x64-ll<版本线>.zip`（例如 `gloamingforest-server-win-x64-ll26.51.zip`），
-把其中的文件放进 LeviLamina 26.51 BDS 的 `plugins/` 或 LeviLamina 客户端实例的 `mods/` 中的 `GloamingForest` 文件夹。
+`gloamingforest-<server|client>-win-x64-ll<版本线>.zip`（例如 `gloamingforest-server-win-x64-ll26.60.zip`），
+两个版本的客户端及 26.60 BDS 均解压至 `mods/GloamingForest/`，仅 26.51 BDS 使用 `plugins/GloamingForest/`。
 安装了客户端模组的玩家获得完整体验；原版基岩版客户端也可以加入装有本模组的服务器（尽力兼容）。
 
 游戏内：`/gloamingforest`；管理员可以用 `/gloamingforest config` 修改设置。
@@ -49,10 +50,10 @@ Windows x64，需要 [xmake](https://xmake.io) 3.x 与 LLVM（clang-cl）：
 ```powershell
 git config --global core.longpaths true
 pwsh tools/build.ps1 -Target all -Tests     # bin/server/GloamingForest、bin/client/GloamingForest 与 gtest
-xmake run -P . gf-tests
+pwsh tools/build.ps1 -Target all -LeviLamina 26.51.7 -Tests  # 旧版本
 ```
 
-`-LeviLamina <版本>` 指定构建所用的 LeviLamina 版本（默认 26.51.7）；每条受支持的版本线的包锁文件在
+`-LeviLamina <版本>` 指定构建所用的 LeviLamina 版本（默认 26.60.14）；每条受支持的版本线的包锁文件在
 `locks/<变体>.lock`。
 
 贡献者与智能体请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [AGENTS.md](AGENTS.md)。

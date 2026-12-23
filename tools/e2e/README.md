@@ -1,11 +1,16 @@
 <!-- Adapted from LiteLDev/Levitate v0.1.0 (tools/e2e/README.md), LGPL-3.0-or-later. -->
 # GloamingForest end-to-end tests
 
-Two harnesses, one per LeviLamina platform. Both run the real game binaries:
+Both harnesses default to LeviLamina 26.60.14. For the older line, set
+`$env:GF_E2E_LL_VERSION = '26.51.7'` before starting the harness and use `-Build` or build both
+sides with `-LeviLamina 26.51.7` first. The client uses the matching numeric LeviLauncher instance;
+set `$env:LV_E2E_CLIENT_VERSION` to its folder name if using a custom name or multiple instances.
+Do not switch versions while a run is using the shared BDS base or build output. Run `dimension`
+and `worldgen` on the server and `dimension` in all three client modes to check the generator and portal.
 
 | | Server (`tools/e2e/server`) | Client (`tools/e2e/client`) |
 |---|---|---|
-| Runs | Bedrock Dedicated Server + LeviLamina 26.51.7 (`bedrock_server_mod.exe`) | Minecraft 1.26.51 through LeviLauncher (instance `1.26.51.01` and its `-hi<N>` clones) |
+| Runs | Bedrock Dedicated Server + LeviLamina (`bedrock_server_mod.exe`) | Minecraft 1.26.60 or 1.26.51 through LeviLauncher |
 | Mod taken from | `bin/server/GloamingForest` | `bin/client/GloamingForest` |
 | Driven by | console stdin/stdout | **headless input** through the [BeDD](https://docs.levimc.org/BeDD/) mod's pipe (the game stays in the background, your mouse and keyboard are untouched; `-Foreground` = real `SendInput`) and window screenshots |
 | Parallel runs | the throttle's **bds** pool: 5 slots | the throttle's **client** pool: 2 runs, each on a free game instance |
@@ -55,7 +60,7 @@ pid, worktree, unit). The OS releases a lock when its process dies, so nothing g
   "Port [n] may be in use" exit boots again on the next pair (up to 4 times).
 - **client** (2 slots): a run then takes a game instance lock shared with Levitate's, BEI's and
   BeetrootSkin's harnesses: `%APPDATA%\levilauncher.exe\bei-e2e.lock` for the base instance,
-  `hi<N>-e2e.lock` for the clone `versions\1.26.51.01-hi<N>`. By default every existing instance
+  `hi<N>-e2e.lock` for the clone `versions\<instance>-hi<N>`. By default every existing instance
   is a candidate (`-Slot 2`, `$env:GF_E2E_CLIENT_SLOTS = '1,2,3'` restrict it). Remote modes take a
   bds slot too, only once the game lock is held.
 - **build** (3 slots, each `xmake -j6`): granted only while 10 GB of memory is free.
@@ -86,7 +91,7 @@ leaves a marker that the remote `smoke` runs check.
 
 - **Server:** [lip](https://github.com/LiteLDev/lip) on `PATH`; the first run installs BDS +
   LeviLamina into `%LOCALAPPDATA%\lv-e2e\bds-base` if Levitate's harness has not already.
-- **Client:** the LeviLauncher instance `%APPDATA%\levilauncher.exe\versions\1.26.51.01` was started
+- **Client:** the LeviLauncher instance `%APPDATA%\levilauncher.exe\versions\<instance>` was started
   and signed in once. BeDD, in this order: `$env:BEDD_DIR` (any BeDD bin folder); the local development
   build `%USERPROFILE%\Desktop\BeDD\bin\BeDD` only with `$env:GF_E2E_BEDD_DEV=1`; else the pinned release
   (v0.3.1, SHA-256 checked), which the harness downloads once into `%LOCALAPPDATA%\gf-e2e\BeDD` and
@@ -100,7 +105,7 @@ leaves a marker that the remote `smoke` runs check.
 
 **Server** (`server/run.ps1`): optional `-Build`; installs BDS if needed; takes a bds slot; syncs
 the slot from `bds-base` and wipes its world, logs and configs; copies the mod to
-`plugins\GloamingForest`; writes `server.properties` for a fresh `GF-Test` world (FLAT, seed
+`mods\GloamingForest` (`plugins\GloamingForest` on 26.51); writes `server.properties` for a fresh `GF-Test` world (FLAT, seed
 20260521, survival, peaceful, cheats on, `texturepack-required=true`, content log on the console);
 runs `scenarios/<name>.prelaunch.ps1` if present; boots and waits for `GloamingForest enabled` and
 `Server started`; sets always day, clear weather, no mob spawning; dot-sources

@@ -14,7 +14,14 @@ $script:ClientDir    = $PSScriptRoot
 $script:ModName      = 'GloamingForest'
 $script:Launcher     = if ($env:LV_E2E_LAUNCHER) { $env:LV_E2E_LAUNCHER } else { Join-Path $env:USERPROFILE 'Desktop\LeviLauncher.exe' }
 $script:LauncherData = Join-Path $env:APPDATA 'levilauncher.exe'
-$script:BaseVersion  = if ($env:LV_E2E_CLIENT_VERSION) { $env:LV_E2E_CLIENT_VERSION } else { '1.26.51.01' }
+$script:BaseVersion  = $env:LV_E2E_CLIENT_VERSION
+if (-not $script:BaseVersion) {
+    $line = '1.' + $script:LLVersion.Substring(0, 5)
+    $instances = @(Get-ChildItem (Join-Path $script:LauncherData 'versions') -Directory -Filter "$line.*" |
+        Where-Object { $_.Name -match '^1\.26\.\d+\.\d+$' })
+    if ($instances.Count -ne 1) { throw "Set LV_E2E_CLIENT_VERSION to the LeviLauncher instance for $line" }
+    $script:BaseVersion = $instances[0].Name
+}
 # Mods that stay loaded during our runs. BeDD (headless input, see run.ps1) is
 # installed fresh by every headless run and removed after it: never park it aside (a restored copy
 # would make a normally started game ignore the real mouse and keyboard).

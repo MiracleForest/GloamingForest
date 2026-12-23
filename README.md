@@ -23,8 +23,8 @@ client-mod screenshot review is still pending, and what Bedrock cannot do (or do
 
 | | |
 |---|---|
-| Minecraft | Bedrock 1.26.51 |
-| LeviLamina | 26.51.x (lip variant `26_51`, the default) |
+| Minecraft | Bedrock 1.26.60 (default) or 1.26.51 |
+| LeviLamina | 26.60.14 (`26_60`, default) or 26.51.7 (`26_51`) |
 | Reference | the Java source pinned in [NOTICE](NOTICE) (version 4.8, commit `9e40a757`) |
 | Platforms | Windows x64: BDS (`server`) and client (`client`) |
 
@@ -35,13 +35,14 @@ client instance, or from the mod list of LeviLauncher:
 
 ```sh
 lip install github.com/MiracleForest/GloamingForest          # the newest supported LeviLamina line
+lip install github.com/MiracleForest/GloamingForest#26_60    # LeviLamina 26.60 (Minecraft 1.26.60)
 lip install github.com/MiracleForest/GloamingForest#26_51    # LeviLamina 26.51 (Minecraft 1.26.51)
 ```
 
 lip picks the server or the client build for the workspace. By hand: each release has one ZIP per side
 and LeviLamina line, `gloamingforest-<server|client>-win-x64-ll<line>.zip` (for example
-`gloamingforest-server-win-x64-ll26.51.zip`); its files go into a `GloamingForest` folder in `plugins/`
-of a LeviLamina 26.51 BDS, or in `mods/` of a LeviLamina client instance. Players with the client mod get
+`gloamingforest-server-win-x64-ll26.60.zip`). Extract into `mods/GloamingForest/` on both clients
+and 26.60 BDS. Only 26.51 BDS uses `plugins/GloamingForest/`. Players with the client mod get
 the full experience; vanilla Bedrock clients can join a server running the mod with best-effort
 fallbacks.
 
@@ -55,10 +56,10 @@ Windows x64 with [xmake](https://xmake.io) 3.x and LLVM (clang-cl):
 ```powershell
 git config --global core.longpaths true
 pwsh tools/build.ps1 -Target all -Tests     # bin/server/GloamingForest, bin/client/GloamingForest + gtest
-xmake run -P . gf-tests
+pwsh tools/build.ps1 -Target all -LeviLamina 26.51.7 -Tests  # older line
 ```
 
-`-LeviLamina <version>` picks the LeviLamina version to build against (default 26.51.7); each supported
+`-LeviLamina <version>` picks the LeviLamina version to build against (default 26.60.14); each supported
 line has its package lock in `locks/<variant>.lock`.
 
 Contributors and agents: read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).

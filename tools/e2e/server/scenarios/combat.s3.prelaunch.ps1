@@ -3,7 +3,7 @@
 # "minecraft:container"), so combat.s3_* can check what the game builds for them. The pack lives only
 # in this run's slot; nothing ships. $env:GF_S3_EXPERIMENTS (e.g. '5,6') makes the probe module
 # force those AllExperiments flags into the level data before the packs load.
-$s3Pack = Join-Path $script:SlotDir "plugins\$script:ModName\behavior_packs\GloamingForest_S3_BP"
+$s3Pack = Join-Path $script:SlotDir "$(Get-ModsDirName $script:BaseDir)\$script:ModName\behavior_packs\GloamingForest_S3_BP"
 New-Item -ItemType Directory -Force (Join-Path $s3Pack 'blocks') | Out-Null
 @'
 {
