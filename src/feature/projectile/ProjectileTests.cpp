@@ -453,7 +453,7 @@ GF_REGISTER_SELFTEST("entity.arrow", [](Context& ctx) -> ll::coro::CoroTask<> {
     auto* pig = spawnMob(at.offset(3, 0, 2), "minecraft:pig");
     ctx.require(pig != nullptr, "a pig spawns");
     auto pigId  = fe::uidOf(*pig);
-    auto poison = Potion::Poison();
+    auto poison = Potion::mPotionsById().at(25); // minecraft:poison
     ctx.require(poison != nullptr, "the poison potion");
     auto tipped = game::items::make("minecraft:arrow", 1, static_cast<short>(poison->mId + 1));
     ctx.require(tipped.has_value(), "a tipped arrow of poison");

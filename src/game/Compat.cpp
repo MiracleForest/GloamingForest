@@ -28,6 +28,7 @@
 
 #if GF_LL_VERSION < 2660
 #include "mc/world/item/components/RecordItemComponent.h"
+#include "mc/world/item/enchanting/EnchantUtils.h"
 #endif
 #if GF_LL_VERSION >= 2660 && defined(LL_PLAT_C)
 #include "mc/util/NamedMolangScript.h"
@@ -37,6 +38,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "mc/world/actor/CalculateAttackDamageSettings.h"
 #include "mc/world/item/components/FuelItemComponent.h"
 #include "mc/world/level/BlockDestroySound.h"
 #include "mc/world/level/block/components/BlockComponentDirectData.h"
@@ -192,6 +194,16 @@ bool executeEvent(Actor& actor, std::string const& name, VariantParameterList co
 #endif
 }
 
+float meleeBonus(Actor const& victim, Mob const& attacker) {
+#if GF_LL_VERSION >= 2660
+    CalculateAttackDamageSettings settings{};
+    settings.mApplyCarriedItemEnchantBonus = true;
+    return attacker.calculateAttackDamage(victim, settings);
+#else
+    return EnchantUtils::getMeleeDamageBonus(victim, attacker);
+#endif
+}
+
 void setLastHurtByMob(Mob& mob, Mob* attacker) {
 #if GF_LL_VERSION >= 2660
     mob.mLastHurtByMobId.get() = attacker ? attacker->getOrCreateUniqueID() : ActorUniqueID{};
@@ -205,8 +217,12 @@ void setLastHurtByMob(Mob& mob, Mob* attacker) {
 bool canSeeSkyFromBelowWater(BlockSource& region, BlockPos pos) {
 #if GF_LL_VERSION >= 2660
     // Water above the target does not count as a roof.
-    while (pos.y < region.getMaxHeight() && region.getBlock(pos).getTypeName() == "minecraft:water") ++pos.y;
-    return region.canSeeSky(pos);
+    while (pos.y < region.getMaxHeight()) {
+        auto const& id = region.getBlock(pos).getTypeName();
+        if (id != "minecraft:water" && id != "minecraft:flowing_water") return region.canSeeSky(pos);
+        ++pos.y;
+    }
+    return true;
 #else
     return region.canSeeSkyFromBelowWater(pos);
 #endif

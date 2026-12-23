@@ -20,11 +20,10 @@
 #include <fstream>
 #include <sstream>
 
-#include "ll/api/memory/Hook.h"
+#include "game/ScriptEvents.h"
 
 #include "mc/server/commands/CommandOrigin.h"
 #include "mc/server/commands/CommandOutput.h"
-#include "mc/server/commands/ScriptEventCommand.h"
 #include "mc/world/actor/Actor.h"
 
 #include "feature/artifacts/Artifacts.h"
@@ -67,16 +66,7 @@ int give3ShieldsRuns() { return gRuns.load(); }
 
 } // namespace gf::feature::artifacts::ext
 
-LL_TYPE_INSTANCE_HOOK(
-    ArtifactsGive3ShieldsHook,
-    ll::memory::HookPriority::Normal,
-    ScriptEventCommand,
-    &ScriptEventCommand::$execute,
-    void,
-    CommandOrigin const& commandOrigin,
-    CommandOutput&       output
-) {
-    if (mMessageId.get() != gf::feature::artifacts::ext::kEvent) return origin(commandOrigin, output);
+static void handleGive3Shields(CommandOrigin const& commandOrigin, CommandOutput& output) {
     try {
         Actor* entity = commandOrigin.getEntity();
         if (entity && entity->isPlayer()) {
@@ -101,12 +91,12 @@ public:
     void install() {
         write();
         if (!mHooked) {
-            ArtifactsGive3ShieldsHook::hook();
+            gf::game::onScriptEvent(kEvent, handleGive3Shields);
             mHooked = true;
         }
     }
     void uninstall() {
-        if (mHooked) ArtifactsGive3ShieldsHook::unhook();
+        if (mHooked) gf::game::removeScriptEvent(kEvent);
         mHooked = false;
     }
 

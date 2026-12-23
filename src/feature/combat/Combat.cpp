@@ -65,6 +65,12 @@
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/actor/ActorEvent.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/network/MinecraftPacketIds.h"
+#include "mc/network/MinecraftPackets.h"
+#include "mc/network/NetworkSystem.h"
+#include "mc/network/packet/ActorEventPacket.h"
+#endif
 #include "mc/world/level/Level.h"
 #include "mc/world/level/Tick.h"
 
@@ -689,8 +695,8 @@ std::optional<int> hurtEventCause(Actor const& actor, int data) {
         else if (fx == "drowning") cause = Cause::Drowning;
         else if (fx == "thorns") cause = Cause::Thorns;
         if (!cause) return std::nullopt;
+        if (!it->replaced) ++gHurtSoundsReplaced;
         it->replaced = true;
-        ++gHurtSoundsReplaced;
         return static_cast<int>(*cause);
     }
     return std::nullopt;
@@ -1075,6 +1081,35 @@ LL_TYPE_INSTANCE_HOOK(
 
 // The Hurt actor event of a player whose hurt has DamageEffects: the cause it carries picks the
 // client's hurt sound (Player::getCustomHurtSound runs on the client).
+#if GF_LL_VERSION >= 2660
+// The level's broadcasting thunk is not exported. Modify only the outgoing event
+// matching the current hurt scope, without mutating the packet shared by recipients.
+LL_TYPE_INSTANCE_HOOK(
+    CombatHurtEventHook, ll::memory::HookPriority::Normal, NetworkSystem, &NetworkSystem::send,
+    void, NetworkIdentifier const& recipient, Packet const& packet, SubClientId subId
+) {
+    if (gf::combat::tEffectHurts.empty() || packet.getId() != MinecraftPacketIds::ActorEvent)
+        return origin(recipient, packet, subId);
+    auto const& event = static_cast<ActorEventPacket const&>(packet);
+    if (event.mEventId == ActorEvent::Hurt) {
+        for (auto const& hit : gf::combat::tEffectHurts) {
+            if (hit.victim->getRuntimeID() != *event.mRuntimeId) continue;
+            auto changed = MinecraftPackets::createPacket(MinecraftPacketIds::ActorEvent);
+            if (!changed) break;
+            auto cause = gf::combat::hurtEventOverride(*hit.victim, event.mData);
+            if (!cause) break;
+            auto& out = static_cast<ActorEventPacket&>(*changed);
+            out.mRuntimeId.get() = event.mRuntimeId.get();
+            out.mEventId = event.mEventId;
+            out.mData = *cause;
+            out.mFireAtPosition.get() = event.mFireAtPosition.get();
+            out.mSerializationMode = event.mSerializationMode;
+            return origin(recipient, out, subId);
+        }
+    }
+    origin(recipient, packet, subId);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     CombatHurtEventHook,
     ll::memory::HookPriority::Normal,
@@ -1090,6 +1125,7 @@ LL_TYPE_INSTANCE_HOOK(
         if (auto cause = gf::combat::hurtEventOverride(actor, data)) data = *cause;
     origin(actor, eventId, data, fireAtPosition);
 }
+#endif
 
 namespace gf::combat {
 namespace {

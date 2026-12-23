@@ -53,7 +53,11 @@
 #include "mc/world/actor/Mob.h"
 #include "mc/world/actor/ai/navigation/PathNavigation.h"
 #include "mc/world/actor/player/Player.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/deps/vanilla_components/HorizontalCollisionFlagComponent.h"
+#else
 #include "mc/world/actor/provider/ActorCollision.h"
+#endif
 #include "mc/world/attribute/AttributeInstance.h"
 #include "mc/world/attribute/AttributeInstanceConstRef.h"
 #include "mc/world/attribute/AttributeInstanceRef.h"
@@ -1002,7 +1006,13 @@ public:
     using NagaGoal::NagaGoal;
     bool canUse() override {
         auto* m = mob();
+#if GF_LL_VERSION >= 2660
+        if (!m) return false;
+        auto collision = m->getEntityContext().tryGetComponent<HorizontalCollisionFlagComponent>();
+        return collision && (collision->mCollidedOnXAxis || collision->mCollidedOnZAxis) && mobGriefing();
+#else
         return m && ActorCollision::hasHorizontalCollision(m->getEntityContext()) && mobGriefing();
+#endif
     }
     void start() override {
         auto* m = mob();

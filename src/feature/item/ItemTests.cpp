@@ -682,7 +682,7 @@ GF_REGISTER_SELFTEST("item.behaviour", [](Context& ctx) -> ll::coro::CoroTask<> 
     ctx.check(hurts == 1, "hurtActor reaches hurtEnemy");
     auto const* stone = gf::game::blockWith("minecraft:stone");
     ctx.check(stone && item->getDestroySpeed(copy, *stone) == 42.0f, "getDestroySpeed asks destroySpeed");
-    float bonus = EnchantUtils::getMeleeDamageBonus(victim, player);
+    float bonus = gf::game::compat::meleeBonus(victim, player);
     ctx.check(bonus >= 3.5f, "the melee bonus includes attackBonus (got " + std::to_string(bonus) + ")");
     // equip / unequip
     auto helmet = items::make("minecraft:iron_helmet");

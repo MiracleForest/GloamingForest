@@ -37,6 +37,9 @@
 #include "mc/world/Container.h"
 #include "mc/world/ContainerID.h"
 #include "mc/world/actor/Actor.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/world/actor/CalculateAttackDamageSettings.h"
+#endif
 #include "mc/world/actor/Mob.h"
 #include "mc/world/actor/player/Inventory.h"
 #include "mc/world/actor/player/Player.h"
@@ -612,8 +615,18 @@ LL_TYPE_INSTANCE_HOOK(
 
 // Extra melee damage of the held item (knightmetal against armoured targets, ...): where Bedrock adds
 // the damage of Sharpness, Smite and Bane of Arthropods.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    ItemMeleeBonusHook, ll::memory::HookPriority::Normal, Mob, &Mob::calculateAttackDamage,
+    float, Actor const& victim, CalculateAttackDamageSettings const& settings
+) {
+    float bonus = origin(victim, settings);
+    if (!settings.mApplyCarriedItemEnchantBonus) return bonus;
+    Actor const& attacker = *this;
+#else
 LL_STATIC_HOOK(ItemMeleeBonusHook, ll::memory::HookPriority::Normal, &EnchantUtils::getMeleeDamageBonus, float, Actor const& victim, Actor const& attacker) {
     float bonus = origin(victim, attacker);
+#endif
     if (!attacker.isPlayer() || attacker.isClientSide()) return bonus;
     auto&       player = const_cast<Player&>(static_cast<Player const&>(attacker));
     auto const& held   = player.getSelectedItem();

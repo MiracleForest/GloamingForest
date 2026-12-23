@@ -552,7 +552,14 @@ GF_REGISTER_SELFTEST("armory.toughness", [](Context& ctx) -> ll::coro::CoroTask<
     sp.setArmor(Slot::Torso, make("gloamingforest:yeti_chestplate"));
     sp.setArmor(Slot::Legs, make("gloamingforest:yeti_leggings"));
     sp.setArmor(Slot::Feet, make("gloamingforest:yeti_boots"));
-    ctx.check(sp.getToughnessValue() == 12, "Mob::getToughnessValue adds the yeti toughness: " + std::to_string(sp.getToughnessValue()));
+#if GF_LL_VERSION >= 2660
+    auto toughness = gf::ext::armory::extraToughness(
+        sp.getArmor(Slot::Head), sp.getArmor(Slot::Torso), sp.getArmor(Slot::Legs), sp.getArmor(Slot::Feet)
+    );
+#else
+    auto toughness = sp.getToughnessValue();
+#endif
+    ctx.check(toughness == 12, "the yeti set adds 12 toughness: " + std::to_string(toughness));
     ctx.check(sp.getArmorValue() == 20, "armour value 20: " + std::to_string(sp.getArmorValue()));
     co_await ctx.ticks(2);
     auto* p = simById(spId);

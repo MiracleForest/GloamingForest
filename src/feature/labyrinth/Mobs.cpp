@@ -219,7 +219,7 @@ thread_local int tCustomDamage = 0;
 /// The minotaurs' doHurtTarget: their attack damage (+ the weapon's enchantments) as axing, the
 /// knockback of a knockback weapon with the attack sound.
 bool properlyApplyCustomDamageSource(Mob& self, Actor& victim, char const* flingSound) {
-    float f = attackDamage(self) + EnchantUtils::getMeleeDamageBonus(victim, self);
+    float f = attackDamage(self) + gf::game::compat::meleeBonus(victim, self);
     ++tCustomDamage;
     bool flag = gf::combat::hurt(victim, f, kAxing, &self, &self);
     --tCustomDamage;
