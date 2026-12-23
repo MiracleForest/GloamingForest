@@ -22,7 +22,7 @@ void vanillaParticleTo(Player& player, std::string const& particleId, Vec3 const
     MolangMap                        map;
     if (moving || (r.vars & kVarVelocity) != 0) {
         fillEffectVariables(map, r.vars, velocity, velocity, colorOf({}, r.color));
-        molang = map.get();
+        molang.emplace(map.get());
     }
     auto const dimId = static_cast<uchar>(static_cast<int>(player.getDimensionId()));
     Vec3 const at{pos.x + r.offset.x, pos.y + r.offset.y, pos.z + r.offset.z};

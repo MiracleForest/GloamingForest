@@ -669,7 +669,12 @@ void open(std::unique_ptr<Screen> screen) {
     if (!c) return;
     s.baseScene     = topScene();
     s.framesWaiting = 0;
-    if (auto scene = c->getSceneFactory().createMobEffectsScreen()) c->getClientSceneStack()->pushScreen(scene, false);
+#if GF_LL_VERSION >= 2660
+    auto scene = c->getSceneFactory().createCommonDialogInfoScreen("", "");
+#else
+    auto scene = c->getSceneFactory().createMobEffectsScreen();
+#endif
+    if (scene) c->getClientSceneStack()->pushScreen(scene, false);
 }
 
 void close() { closeNow(true); }

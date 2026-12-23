@@ -139,14 +139,25 @@ void atContainer(HopperBlockActor& actor) {
 //   - HopperBlock#onRemove: before Bedrock drops the contents.
 //   - HopperBlock#getComparatorSignal: before it reads the slots.
 
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    HopperAccessTickHook, ll::memory::HookPriority::Normal, HopperBlockActor, &HopperBlockActor::_tick,
+    void, ::BlockSource& region, int maxRecursion
+) {
+#else
 LL_TYPE_INSTANCE_HOOK(HopperAccessTickHook, ll::memory::HookPriority::Normal, HopperBlockActor, &HopperBlockActor::$tick, void, ::BlockSource& region) {
+#endif
     atPosition(region, getPosition(), Access::Tick);
     struct OwnTick {
         void const* outer = tOwnTick;
         explicit OwnTick(void const* self) { tOwnTick = self; }
         ~OwnTick() { tOwnTick = outer; }
     } own(static_cast<HopperBlockActor const*>(this));
+#if GF_LL_VERSION >= 2660
+    origin(region, maxRecursion);
+#else
     origin(region);
+#endif
 }
 
 LL_TYPE_INSTANCE_HOOK(HopperAccessGetItemHook, ll::memory::HookPriority::Normal, HopperBlockActor, &HopperBlockActor::$getItem, ::ItemStack const&, int slot) {
@@ -167,6 +178,8 @@ LL_TYPE_INSTANCE_HOOK(
     origin(slot, item);
 }
 
+// 26.60 exposes the slot reads used by drops and comparators, not their callers.
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     HopperAccessRemoveHook,
     ll::memory::HookPriority::Normal,
@@ -194,6 +207,7 @@ LL_TYPE_INSTANCE_HOOK(
     atPosition(region, pos, Access::Comparator);
     return origin(region, pos, block, dir);
 }
+#endif
 
 // ---- the API -------------------------------------------------------------------------------------------
 
@@ -244,8 +258,10 @@ public:
         h::HopperAccessTickHook::hook();
         h::HopperAccessGetItemHook::hook();
         h::HopperAccessSetItemHook::hook();
+#if GF_LL_VERSION < 2660
         h::HopperAccessRemoveHook::hook();
         h::HopperAccessComparatorHook::hook();
+#endif
     }
     void uninstall() {
         namespace h = gf::structure::ext::hoppers;
@@ -254,8 +270,10 @@ public:
         h::HopperAccessTickHook::unhook();
         h::HopperAccessGetItemHook::unhook();
         h::HopperAccessSetItemHook::unhook();
+#if GF_LL_VERSION < 2660
         h::HopperAccessRemoveHook::unhook();
         h::HopperAccessComparatorHook::unhook();
+#endif
     }
 
 private:

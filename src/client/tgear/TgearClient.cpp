@@ -216,10 +216,20 @@ void tickStealth(Player& local) {
     local.getLevel().forEachPlayer([&](Player& p) {
         auto uid = p.getOrCreateUniqueID().rawID;
         if (p.isSneaking() && tg::isActive(p, tg::ids::kStealth)) {
+#if GF_LL_VERSION >= 2660
+            if (!p.isInvisible()) {
+                p.setInvisible(true);
+                now[uid] = true;
+            } else if (hidden.contains(uid)) now[uid] = true;
+        } else if (hidden.contains(uid)) {
+            // Only undo the override this client set. Effect 14 is Invisibility.
+            p.setInvisible(p.isSpectator() || p.getEffect(14u) != nullptr);
+#else
             if (!p.isInvisible()) p.setInvisible(true);
             now[uid] = true;
         } else if (hidden.contains(uid)) {
             p.updateInvisibilityStatus();
+#endif
         }
         return true;
     });

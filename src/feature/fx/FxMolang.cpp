@@ -64,9 +64,15 @@ void MolangMap::setVec3(char const* name, Vec3 const& value) {
 }
 
 void MolangMap::setColor(char const* name, Rgba const& color, bool alpha) {
+#if GF_LL_VERSION >= 2660
+    // RGB consumers read the same r/g/b fields; 26.60 exports only RGBA.
+    mce::Color const c(color.r, color.g, color.b, alpha ? color.a : 1.f);
+    MolangScriptArg const arg{MolangMemberArray(MolangStruct_RGBA::FromColor, c)};
+#else
     mce::Color const c(color.r, color.g, color.b, color.a);
     MolangScriptArg const arg = alpha ? MolangScriptArg{MolangMemberArray(MolangStruct_RGBA::FromColor, c)}
                                       : MolangScriptArg{MolangMemberArray(MolangStruct_RGB::FromColor, c)};
+#endif
     get().setMolangVariable(HashedString(name), arg);
 }
 

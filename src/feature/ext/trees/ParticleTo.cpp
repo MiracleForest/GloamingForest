@@ -44,7 +44,7 @@ void particleTo(Player& player, std::string const& particleId, Vec3 const& pos, 
             else if (r.vars & kVarDustDirection) direction = dustDirection(rng, velocity);
             DustLook const dust = (r.vars & kVarDustLook) ? dustLook(rng, scale) : DustLook{};
             fillEffectVariables(map, r.vars, velocity, direction, color, dust);
-            molang = map.get();
+            molang.emplace(map.get());
         }
         SpawnParticleEffectPacket pkt(SpawnParticleEffectPacketPayload(at, r.effect, dimId, std::move(molang)));
         pkt.sendTo(player);

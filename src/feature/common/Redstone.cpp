@@ -334,6 +334,28 @@ int fractionToRedstoneLevel(double fraction) {
     return clamp15(static_cast<int>(std::floor(fraction * 14 + 1)));
 }
 
+#if GF_LL_VERSION >= 2660
+// 26.60 exposes graph evaluation. Supply just the rear input before vanilla handles
+// comparator mode, side signals and propagation.
+LL_TYPE_INSTANCE_HOOK(
+    RedstoneComparatorHook, ll::memory::HookPriority::Normal, CircuitSystem, &CircuitSystem::evaluate,
+    void, BlockSource* region
+) {
+    if (region && !analogs().empty()) {
+        for (auto const& [pos, entry] : mSceneGraph->mAllComponents) {
+            if (!entry || entry->getCircuitComponentType() != CircuitComponentType::ComparatorCapacitor) continue;
+            auto& rear = static_cast<ComparatorCapacitor&>(*entry);
+            std::pair<void const*, std::tuple<int, int, int>> key{this, {pos.x, pos.y, pos.z}};
+            auto input = comparatorInput(*region, pos);
+            if (!input && !fedComparators().erase(key)) continue;
+            if (input) fedComparators().insert(key);
+            rear.mRearAnalogStrength = input.value_or(0);
+            rear.mHasAnalogBeenSet = input.has_value();
+        }
+    }
+    origin(region);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     RedstoneComparatorHook,
     ll::memory::HookPriority::Normal,
@@ -358,6 +380,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
     return origin(system, pos);
 }
+#endif
 
 class RedstoneModule {
 public:

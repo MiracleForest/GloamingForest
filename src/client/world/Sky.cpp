@@ -373,6 +373,17 @@ std::pair<nlohmann::json, Vec3> fromMolang(MolangVariableMap const& vars) {
     nlohmann::json params = nlohmann::json::object();
     auto const&    offsets = *vars.mMapFromVariableIndexToVariableArrayOffset;
     auto const&    values  = *vars.mVariables;
+#if GF_LL_VERSION >= 2660
+    // Reverse lookup is no longer exported. Resolve the variables used by our emitters
+    // against this level's indices; ignore variables not present in the packet.
+    for (auto name : {"variable.velocity", "variable.direction", "variable.speed", "variable.color",
+                      "variable.note_color", "variable.dust_size", "variable.dust_ticks"}) {
+        auto i = static_cast<std::size_t>(MolangVariable::getVariableIndex(HashedString::computeHash(name)));
+        if (i >= offsets.size()) continue;
+        short off = offsets[i];
+        if (off < 0 || static_cast<std::size_t>(off) >= values.size() || !values[static_cast<std::size_t>(off)]) continue;
+        std::string key = name + 9;
+#else
     auto const&    names   = MolangVariable::mIndexToVariableNameMap();
     for (std::size_t i = 0; i < offsets.size(); ++i) {
         short off = offsets[i];
@@ -382,6 +393,7 @@ std::pair<nlohmann::json, Vec3> fromMolang(MolangVariableMap const& vars) {
         std::string key = name->second.getString();
         if (key.starts_with("variable.")) key.erase(0, 9);
         else if (key.starts_with("v.")) key.erase(0, 2);
+#endif
         auto value = molangValue(*values[static_cast<std::size_t>(off)]->mValue);
         if (!value.is_null()) params[key] = std::move(value);
     }
@@ -764,6 +776,8 @@ LL_TYPE_INSTANCE_HOOK(
     origin(baseEntityRenderContext, renderObj, ci);
 }
 
+// On 26.60 the renderer update above owns cloud height; the dimension thunks are private.
+#if GF_LL_VERSION < 2660
 /// The client's cloud height from the provider of a dimension (nullopt: none).
 std::optional<short> cloudHeight(Dimension const& dim) {
     if (!dim.mLevel.isClientSide()) return std::nullopt;
@@ -787,6 +801,8 @@ LL_TYPE_INSTANCE_HOOK(SkyOverworldCloudHook, ll::memory::HookPriority::Normal, O
     return origin();
 }
 
+#endif
+
 // While a provider draws the weather: no vanilla rain ticking (splashes, rain sounds). The rain and
 // lightning levels stay: the sky still darkens and lightning still flashes.
 LL_TYPE_INSTANCE_HOOK(SkyRainHook, ll::memory::HookPriority::Normal, LevelRendererPlayer, &LevelRendererPlayer::$tickRain, void) {
@@ -794,6 +810,8 @@ LL_TYPE_INSTANCE_HOOK(SkyRainHook, ll::memory::HookPriority::Normal, LevelRender
     origin();
 }
 
+// 26.60 selects biome music from the pack (music_definitions.d/provisions.json).
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     MusicSelectHook,
     ll::memory::HookPriority::Normal,
@@ -823,6 +841,8 @@ LL_TYPE_INSTANCE_HOOK(
     return origin(player, isCreditsScreen, isLoadingProgressScreen);
 }
 
+#endif
+
 LL_TYPE_INSTANCE_HOOK(
     ParticleEffectHook,
     ll::memory::HookPriority::Normal,
@@ -848,6 +868,8 @@ LL_TYPE_INSTANCE_HOOK(
     origin(effect, emitterPosition, molangVariables);
 }
 
+// 26.60 routes effects through Level::addParticleEffect and the companion fx sink.
+#if GF_LL_VERSION < 2660
 // The server's particle packets (/particle, F10's fx for vanilla clients) reach the client level
 // without Level::addParticleEffect (spike S5, round 3): the client handler of
 // SpawnParticleEffectPacket runs the native factory instead of the data-driven effect, as the
@@ -898,6 +920,22 @@ LL_TYPE_INSTANCE_HOOK(
     origin(source, packet);
 }
 
+#endif
+
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    CameraFovHook, ll::memory::HookPriority::Normal, LevelRendererPlayer, &LevelRendererPlayer::getFov,
+    float, float partial, bool variable
+) {
+    float f = origin(partial, variable);
+    if (!variable) return f;
+    try {
+        return f * gf::client::camera::applyFovModifiers(1.f);
+    } catch (...) {
+        return f;
+    }
+}
+#else
 LL_TYPE_INSTANCE_HOOK(CameraFovHook, ll::memory::HookPriority::Normal, LocalPlayer, &LocalPlayer::getFieldOfViewModifier, float) {
     float f = origin();
     try {
@@ -906,6 +944,8 @@ LL_TYPE_INSTANCE_HOOK(CameraFovHook, ll::memory::HookPriority::Normal, LocalPlay
         return f;
     }
 }
+
+#endif
 
 } // namespace world_hooks
 
@@ -957,12 +997,18 @@ public:
         world_hooks::SkyRenderHook::hook();
         world_hooks::SkyFogHook::hook();
         world_hooks::SkyViewFogHook::hook();
+#if GF_LL_VERSION < 2660
         world_hooks::SkyCloudHook::hook();
         world_hooks::SkyOverworldCloudHook::hook();
+#endif
         world_hooks::SkyRainHook::hook();
+#if GF_LL_VERSION < 2660
         world_hooks::MusicSelectHook::hook();
+#endif
         world_hooks::ParticleEffectHook::hook();
+#if GF_LL_VERSION < 2660
         world_hooks::ParticlePacketHook::hook();
+#endif
         world_hooks::CameraFovHook::hook();
         // F10's fx.particle handler (gf::fx::particle for companions) asks the native factories first
         gf::fx::client::setNativeSink(&particles::spawnFromFx);
@@ -970,12 +1016,18 @@ public:
     void uninstall() {
         gf::fx::client::setNativeSink({});
         world_hooks::CameraFovHook::unhook();
+#if GF_LL_VERSION < 2660
         world_hooks::ParticlePacketHook::unhook();
+#endif
         world_hooks::ParticleEffectHook::unhook();
+#if GF_LL_VERSION < 2660
         world_hooks::MusicSelectHook::unhook();
+#endif
         world_hooks::SkyRainHook::unhook();
+#if GF_LL_VERSION < 2660
         world_hooks::SkyOverworldCloudHook::unhook();
         world_hooks::SkyCloudHook::unhook();
+#endif
         world_hooks::SkyViewFogHook::unhook();
         world_hooks::SkyFogHook::unhook();
         world_hooks::SkyRenderHook::unhook();

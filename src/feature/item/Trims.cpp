@@ -98,7 +98,8 @@ LL_TYPE_INSTANCE_HOOK(ItemTrimInitHook, ll::memory::HookPriority::Normal, TrimMa
     }
 }
 
-#ifdef GF_CLIENT
+// 26.60 leaves duplicate filtering to the client; material updates send no patterns.
+#if defined(GF_CLIENT) && GF_LL_VERSION < 2660
 // A client adds every pattern of a TrimDataPacket to the ones it has and logs "Overwriting pattern
 // template. Duplicate entries with template item: ..." for each one it already knows: a server that
 // sends the packet again (a material appended while players are in the world) would fill the content
@@ -130,7 +131,7 @@ class TrimsModule {
 public:
     void install() {
         ItemTrimInitHook::hook();
-#ifdef GF_CLIENT
+#if defined(GF_CLIENT) && GF_LL_VERSION < 2660
         ItemTrimPatternsHook::hook();
 #endif
         static bool registered = false;
@@ -142,7 +143,7 @@ public:
     }
     void uninstall() {
         ItemTrimInitHook::unhook();
-#ifdef GF_CLIENT
+#if defined(GF_CLIENT) && GF_LL_VERSION < 2660
         ItemTrimPatternsHook::unhook();
 #endif
     }

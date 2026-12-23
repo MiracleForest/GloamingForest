@@ -768,14 +768,26 @@ LL_TYPE_INSTANCE_HOOK(
 }
 
 // The player of the item stack requests being processed (the anvil's result is computed inside).
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    EnchantRequestQueueHook, ll::memory::HookPriority::Normal, ItemStackNetManagerServer,
+    &ItemStackNetManagerServer::handleRequestBatch, void, ItemStackRequestBatch const& batch,
+    Bedrock::NonOwnerPointer<TextFilteringProcessor> filter
+) {
+#else
 LL_TYPE_INSTANCE_HOOK(EnchantRequestQueueHook, ll::memory::HookPriority::Normal, ItemStackNetManagerServer, &ItemStackNetManagerServer::_processQueue, void) {
+#endif
     struct Restore {
         Player* prev;
         ~Restore() { en::gRequestPlayer = prev; }
     } restore{en::gRequestPlayer};
     auto const& handler = mRequestActionHandler;
     en::gRequestPlayer  = handler ? &static_cast<Player&>(handler->mPlayer) : nullptr;
+#if GF_LL_VERSION >= 2660
+    origin(batch, std::move(filter));
+#else
     origin();
+#endif
 }
 
 // Java's anvil for the custom enchantments (see the top of the file).

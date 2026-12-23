@@ -376,11 +376,17 @@ GF_REGISTER_SELFTEST("woodwork.furnace_and_enchanting", [](Context& ctx) -> ll::
         auto& player = ctx.player();
         auto* mgr    = player.mContainerManager.get();
         if (!mgr) {
+#if GF_LL_VERSION >= 2660
+            static_cast<ServerPlayer&>(player).openUnmanagedContainer(
+                SharedTypes::Legacy::ContainerType::Enchantment, gf::game::blockPos(t)
+            );
+#else
             // Bedrock opens the crafting-block screens client side: the server's model as
             // ServerPlayer's own open makes it (construct, postInit, set as the player's manager)
             auto made = std::make_shared<EnchantingContainerManagerModel>(ContainerID::First, player, gf::game::blockPos(t));
             made->postInit();
             static_cast<ServerPlayer&>(player)._setContainerManagerModel(made);
+#endif
             mgr = player.mContainerManager.get();
         }
         ctx.info(std::string("container after the click: ") + (mgr ? std::to_string(static_cast<int>(mgr->getContainerType())) : std::string("none")));

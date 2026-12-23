@@ -215,6 +215,13 @@ bool blitSprite(screen::Canvas& canvas, std::string const& texture, screen::Rect
 }
 
 // The resource packs changed: every texture and material may have been reloaded.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    HudSpriteResourcePacksHook, ll::memory::HookPriority::Normal, MinecraftGame,
+    &MinecraftGame::_onActiveResourcePacksChanged, void, ResourcePackManager& mgr, bool fullVanillaPack
+) {
+    origin(mgr, fullVanillaPack);
+#else
 LL_TYPE_INSTANCE_HOOK(
     HudSpriteResourcePacksHook,
     ll::memory::HookPriority::Normal,
@@ -224,6 +231,7 @@ LL_TYPE_INSTANCE_HOOK(
     ResourcePackManager& mgr
 ) {
     origin(mgr);
+#endif
     invalidate();
 }
 

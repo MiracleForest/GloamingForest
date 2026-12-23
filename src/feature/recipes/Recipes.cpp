@@ -934,6 +934,10 @@ std::pair<std::string, std::string> recipeOfAction(ItemStackRequestActionCraftBa
 
 namespace rc = gf::recipes;
 
+#if GF_LL_VERSION >= 2660
+static ItemStackNetResult adjustCraftResult(ItemStackRequestActionCraftHandler& handler, uchar numCrafts);
+#endif
+
 // The crafting table's craft actions: which BP recipe the request crafts, in which grid.
 LL_TYPE_INSTANCE_HOOK(
     RecipesCraftActionHook,
@@ -943,6 +947,15 @@ LL_TYPE_INSTANCE_HOOK(
     ItemStackNetResult,
     ItemStackRequestActionCraftBase const& action
 ) {
+#if GF_LL_VERSION >= 2660
+    // The 26.60 handler owns the result list. Limit the captured recipe to this call,
+    // including the nested and rejected request paths.
+    struct RestoreCraft {
+        rc::CraftState outer = std::move(rc::gCraft);
+        ~RestoreCraft() { rc::gCraft = std::move(outer); }
+    } restore;
+    rc::gCraft = {};
+#endif
     try {
         void const* owner = &static_cast<ItemStackRequestActionCraftHandler&>(mCraftRequestHandler);
         if (rc::gCraft.owner != owner) rc::gCraft = {};
@@ -958,10 +971,17 @@ LL_TYPE_INSTANCE_HOOK(
     } catch (...) {
         rc::gCraft = {};
     }
+#if GF_LL_VERSION >= 2660
+    auto status = origin(action);
+    if (status != ItemStackNetResult::Success || !rc::gCraft.gridCraft) return status;
+    return adjustCraftResult(mCraftRequestHandler, action.mNumCrafts);
+#else
     return origin(action);
+#endif
 }
 
 // The end of an item stack request: nothing of it is kept for the next one.
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     RecipesEndRequestHook,
     ll::memory::HookPriority::Normal,
@@ -984,13 +1004,31 @@ LL_TYPE_INSTANCE_HOOK(
     std::vector<ItemInstance> const& results,
     uchar                            numCrafts
 ) {
+    auto const* owner = this;
+#else
+static ItemStackNetResult adjustCraftResult(ItemStackRequestActionCraftHandler& handler, uchar numCrafts) {
+    auto& output = *handler.mCraftResults;
+    if (output.size() != 1 || !rc::internal::anySpecial()) return ItemStackNetResult::Success;
+    auto const* owner = &handler;
+    Player& mPlayer = handler.mPlayer;
+    std::vector<ItemInstance> const results{output.front().first};
+    auto origin = [&](std::vector<ItemInstance> const& items, uchar) {
+        if (&items != &results) {
+            // Preserve the server's validated quantity, not a quantity from the request.
+            std::vector<std::pair<ItemInstance, unsigned>> updated;
+            updated.emplace_back(items.front(), output.front().second);
+            output.swap(updated);
+        }
+        return ItemStackNetResult::Success;
+    };
+#endif
     try {
         Player& player = mPlayer;
         if (player.isClientSide() || results.size() != 1 || results.front().isNull() || !rc::internal::anySpecial()) return origin(results, numCrafts);
         // only a grid craft of the crafting screen (CraftHandlerCrafting's CraftRecipe / CraftRecipeAuto
         // of this request): a trade, the loom, the smithing table, the anvil or a creative pick of
         // the same item never takes the grid's ingredients
-        if (rc::gCraft.owner != this || !rc::gCraft.gridCraft) return origin(results, numCrafts);
+        if (rc::gCraft.owner != owner || !rc::gCraft.gridCraft) return origin(results, numCrafts);
         auto resultItem = results.front().getTypeName();
         // the BP recipe the request crafted: only when it makes this result (a net id read from an
         // unexpected action layout names another recipe or none, and the result decides then)
@@ -1057,8 +1095,10 @@ class RecipesModule {
 public:
     void install() {
         if (int r = RecipesCraftActionHook::hook(); r != 0) log().error("recipes: the crafting table hook failed ({})", r);
+#if GF_LL_VERSION < 2660
         if (int r = RecipesInitResultsHook::hook(); r != 0) log().error("recipes: the craft results hook failed ({})", r);
         if (int r = RecipesEndRequestHook::hook(); r != 0) log().error("recipes: the request end hook failed ({})", r);
+#endif
         static bool registered = false;
         if (!registered) {
             registered = true;
@@ -1081,8 +1121,10 @@ public:
         }
     }
     void uninstall() {
+#if GF_LL_VERSION < 2660
         RecipesEndRequestHook::unhook();
         RecipesInitResultsHook::unhook();
+#endif
         RecipesCraftActionHook::unhook();
         gCraft = {};
     }

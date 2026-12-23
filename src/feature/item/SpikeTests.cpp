@@ -290,10 +290,18 @@ GF_REGISTER_SELFTEST("item.spike_banner_append", [](Context& ctx) {
 #endif
 
 GF_REGISTER_SELFTEST("item.spike_trim_materials", [](Context& ctx) {
+#if GF_LL_VERSION >= 2660
+    auto level = ll::service::getLevel();
+    ctx.require(level != nullptr, "a level for trim materials");
+    auto registry = level->getTrimMaterialRegistry().lock();
+    ctx.require(registry != nullptr, "the level has a trim registry");
+    auto const& materials = *registry->mTrimMaterials;
+#else
     auto        materials = TrimMaterialRegistryHardCodedInit::getMaterials();
+#endif
     std::string list;
     for (auto const& m : materials) list += m.mMaterialId->getString() + "=" + m.mItemName->getString() + " ";
-    ctx.check(materials.size() >= 10, "trim materials are a hard-coded list (got " + std::to_string(materials.size()) + ")");
+    ctx.check(materials.size() >= 10, "the registry includes the vanilla trim materials (got " + std::to_string(materials.size()) + ")");
     ctx.info("trim materials: " + list);
     // ext::addTrimMaterial: a material registered at load is in the level's registry from its start
     // (the spike's runs register the fixture material iron_darker: the prelaunch flag)

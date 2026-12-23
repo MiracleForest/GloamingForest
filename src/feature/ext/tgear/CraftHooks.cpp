@@ -15,6 +15,10 @@
 #include "mc/world/inventory/network/ItemStackNetResult.h"
 #include "mc/world/inventory/network/crafting/CraftHandlerGrindstone.h"
 #include "mc/world/inventory/network/crafting/ItemStackRequestActionCraftBase.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/world/inventory/network/crafting/ItemStackRequestActionCraftHandler.h"
+#include "mc/world/item/ItemInstance.h"
+#endif
 #include "mc/world/inventory/simulation/AllowedAnywhereConsume.h"
 #include "mc/world/inventory/simulation/ContainerScreenValidation.h"
 #include "mc/world/inventory/simulation/ContainerValidationCommitObject.h"
@@ -121,6 +125,7 @@ bool anvilRefused(Player& player, ItemStack const& input, ItemStack const& mater
 namespace {
 
 namespace tx = gf::ext::tgear;
+#if GF_LL_VERSION < 2660
 using GrindResultPair = ::std::pair<::ItemStack, ::ItemStackNetIdVariant>;
 
 LL_STATIC_HOOK(
@@ -135,6 +140,7 @@ LL_STATIC_HOOK(
     if (auto mine = tx::grindResult(input, additional)) result.first = *mine;
     return result;
 }
+#endif
 
 LL_TYPE_INSTANCE_HOOK(
     TgearGrindCraftHook,
@@ -148,7 +154,21 @@ LL_TYPE_INSTANCE_HOOK(
     auto&     ui     = player.mPlayerUIContainer.get();
     ItemStack input  = ui.getItem(static_cast<int>(PlayerUISlot::GrindstoneInput));
     ItemStack add    = ui.getItem(static_cast<int>(PlayerUISlot::GrindstoneAdditional));
+#if GF_LL_VERSION >= 2660
+    auto replacement = tx::grindResult(input, add);
+    if (replacement && replacement->isNull()) return ItemStackNetResult::Error;
+#endif
     auto      r      = origin(requestAction);
+#if GF_LL_VERSION >= 2660
+    if (replacement && r == ItemStackNetResult::Success) {
+        ItemStackRequestActionCraftHandler& handler = mCraftRequestHandler;
+        auto& results = *handler.mCraftResults;
+        if (results.size() != 1) return ItemStackNetResult::Error;
+        std::vector<std::pair<ItemInstance, unsigned>> adjusted;
+        adjusted.emplace_back(ItemInstance(*replacement), results.front().second);
+        results.swap(adjusted);
+    }
+#endif
     if (r == ItemStackNetResult::Success && !player.isClientSide()) tx::grindTaken(player, input, add);
     return r;
 }
@@ -241,7 +261,9 @@ void installCraftHooks() {
     TgearShulkerSlotHook::hook();
     TgearBundleSlotHook::hook();
     TgearShulkerHopperHook::hook();
+#if GF_LL_VERSION < 2660
     TgearGrindResultHook::hook();
+#endif
     TgearGrindCraftHook::hook();
     TgearAnvilResultHook::hook();
 }
@@ -251,7 +273,9 @@ void uninstallCraftHooks() {
     TgearShulkerSlotHook::unhook();
     TgearAnvilResultHook::unhook();
     TgearGrindCraftHook::unhook();
+#if GF_LL_VERSION < 2660
     TgearGrindResultHook::unhook();
+#endif
 }
 
 } // namespace gf::ext::tgear

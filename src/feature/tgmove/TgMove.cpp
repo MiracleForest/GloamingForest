@@ -303,8 +303,18 @@ void applyImmunity(Actor& a, PlayerState& st, bool want) {
             auto& v = imm->mBlocks.get();
             for (char const* b : kSlowdownBlocks) { // one of each of ours
                 for (auto it = v.rbegin(); it != v.rend(); ++it)
+#if GF_LL_VERSION >= 2660
+                    if (it->mBlockName->getString() == b) {
+                        // Rebuild in order: BlockDescriptor exports construction but not move assignment.
+                        std::vector<BlockDescriptor> kept;
+                        kept.reserve(v.size() - 1);
+                        for (auto& entry : v)
+                            if (&entry != &*it) kept.emplace_back(std::move(entry));
+                        v.swap(kept);
+#else
                     if (it->getFullName() == b) {
                         v.erase(std::next(it).base());
+#endif
                         break;
                     }
             }
