@@ -309,7 +309,8 @@ std::string loadReport(int dim, BlockPos center, int radius, mce::UUID const* ar
     auto level = ll::service::getLevel();
     if (!level) return "no level";
     auto&       mgr = level->getTickingAreasMgr();
-    std::string out = std::format("standalone areas {}", mgr.countStandaloneTickingAreas());
+    std::string out;
+    int         activeStandalone = 0;
     bool        ours = false;
     for (auto const& [type, list] : *mgr.mActiveAreas) {
         if (!list) continue;
@@ -336,6 +337,7 @@ std::string loadReport(int dim, BlockPos center, int radius, mce::UUID const* ar
                 );
             }
         }
+        activeStandalone += standalone;
         out += std::format(
             "; dim {} active {} ({} scoped, {} standalone, {} entity): {}",
             type.mValue,
@@ -346,6 +348,7 @@ std::string loadReport(int dim, BlockPos center, int radius, mce::UUID const* ar
             names
         );
     }
+    out.insert(0, std::format("active standalone areas {}", activeStandalone));
     for (auto const& [type, pending] : *mgr.mPendingAreas) {
         if (pending.empty()) continue;
         std::string names;

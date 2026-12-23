@@ -48,7 +48,11 @@
 #include "mc/server/ServerPlayer.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/Level.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/world/level/clock/WorldClock.h"
+#else
 #include "mc/world/level/clock/VanillaWorldClocks.h"
+#endif
 #include "mc/world/level/clock/WorldClockData.h"
 #include "mc/world/level/clock/WorldClockRegistry.h"
 #include "mc/world/level/storage/GameRule.h"
@@ -75,7 +79,35 @@ std::atomic<std::uint64_t> gOverworldClock{0};
 using SyncState = SyncWorldClocksPacketPayload::SyncStateData;
 using InitData  = SyncWorldClocksPacketPayload::InitializeRegistryData;
 
-std::string const& overworldClockName() { return VanillaWorldClocks::OVERWORLD_CLOCK_NAME().getString(); }
+bool isOverworldClock(std::string const& name) {
+#if GF_LL_VERSION >= 2660
+    return name == "overworld" || name == "minecraft:overworld";
+#else
+    return name == VanillaWorldClocks::OVERWORLD_CLOCK_NAME().getString();
+#endif
+}
+
+struct ClockSnapshot {
+    std::uint64_t id;
+    int           time;
+    bool          paused;
+};
+
+std::optional<ClockSnapshot> readOverworldClock() {
+    auto level = ll::service::getLevel();
+    if (!level) return std::nullopt;
+#if GF_LL_VERSION >= 2660
+    // The registry's toData() is no longer exported. Only copy the clock we need.
+    for (auto const& [id, clock] : *level->getWorldClockRegistry()->mClocks) {
+        if (clock && isOverworldClock(clock->mName->getString()))
+            return ClockSnapshot{id, clock->mTime, clock->mIsPaused};
+    }
+#else
+    for (auto const& c : level->getWorldClockRegistry()->toData())
+        if (isOverworldClock(c.mName.get())) return ClockSnapshot{c.mId, static_cast<int>(c.mTime), c.mIsPaused};
+#endif
+    return std::nullopt;
+}
 
 /// The overworld clock's id as far as known, without looking it up (any thread).
 std::uint64_t knownOverworldClockId() { return gOverworldClock.load(std::memory_order_relaxed); }
@@ -90,7 +122,7 @@ std::optional<std::pair<int, bool>> overworldEntry(SyncWorldClocksPacket const& 
             if (id != 0 && e.mClockId == id) return std::pair{static_cast<int>(e.mTime), static_cast<bool>(e.mIsPaused)};
     } else if (auto const* init = std::get_if<InitData>(&data)) {
         for (auto const& c : init->mClockData.get())
-            if ((id != 0 && c.mId == id) || c.mName.get() == overworldClockName()) {
+            if ((id != 0 && c.mId == id) || isOverworldClock(c.mName.get())) {
                 return std::pair{static_cast<int>(c.mTime), static_cast<bool>(c.mIsPaused)};
             }
     }
@@ -123,22 +155,15 @@ int gloamingClock(int time) { return time - timeOfDay(time) + kFixedTime; }
 
 std::uint64_t overworldClockId() {
     if (auto id = gOverworldClock.load(std::memory_order_relaxed)) return id;
-    auto level = ll::service::getLevel();
-    if (!level) return 0;
-    for (auto const& c : level->getWorldClockRegistry()->toData()) {
-        if (c.mName.get() == overworldClockName()) {
-            gOverworldClock.store(c.mId, std::memory_order_relaxed);
-            return c.mId;
-        }
+    if (auto c = readOverworldClock()) {
+        gOverworldClock.store(c->id, std::memory_order_relaxed);
+        return c->id;
     }
     return 0;
 }
 
 std::optional<std::pair<int, bool>> overworldClockState() {
-    auto level = ll::service::getLevel();
-    if (!level) return std::nullopt;
-    for (auto const& c : level->getWorldClockRegistry()->toData())
-        if (c.mName.get() == overworldClockName()) return std::pair{static_cast<int>(c.mTime), static_cast<bool>(c.mIsPaused)};
+    if (auto c = readOverworldClock()) return std::pair{c->time, c->paused};
     return std::nullopt;
 }
 
@@ -209,7 +234,7 @@ std::function<void()> fixForGloaming(Packet& packet) {
             auto& list = init->mClockData.get();
             for (std::size_t i = 0; i < list.size(); ++i) {
                 auto& c = list[i];
-                if (!((id != 0 && c.mId == id) || c.mName.get() == overworldClockName())) continue;
+                if (!((id != 0 && c.mId == id) || isOverworldClock(c.mName.get()))) continue;
                 if (c.mTime == gloamingClock(c.mTime) && c.mIsPaused) continue;
                 undo.emplace_back(i, c.mTime, c.mIsPaused);
                 c.mTime     = gloamingClock(c.mTime);
@@ -639,6 +664,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
 }
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     GloamingTimeBroadcastExceptHook,
     ll::memory::HookPriority::Normal,
@@ -655,6 +681,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
 }
 
+#endif
 /// What leaves for each connection (observation only).
 LL_TYPE_INSTANCE_HOOK(
     GloamingTimeWireHook,
@@ -683,7 +710,9 @@ public:
         GloamingTimeToClientHook::hook();
         GloamingTimeToNetworkHook::hook();
         GloamingTimeToClientsHook::hook();
+#if GF_LL_VERSION < 2660
         GloamingTimeBroadcastExceptHook::hook();
+#endif
         GloamingTimeWireHook::hook();
         auto& bus = ll::event::EventBus::getInstance();
         mTick     = bus.emplaceListener<ll::event::ServerLevelTickEvent>([](ll::event::ServerLevelTickEvent& ev) { syncClocks(ev.level()); });
@@ -704,7 +733,9 @@ public:
         ll::event::EventBus::getInstance().removeListener(mTick);
         ll::event::EventBus::getInstance().removeListener(mLeave);
         GloamingTimeWireHook::unhook();
+#if GF_LL_VERSION < 2660
         GloamingTimeBroadcastExceptHook::unhook();
+#endif
         GloamingTimeToClientsHook::unhook();
         GloamingTimeToNetworkHook::unhook();
         GloamingTimeToClientHook::unhook();

@@ -87,7 +87,8 @@ float explosionResistance(Block const& block) {
 }
 
 float destroySpeed(ItemStack const& stack, Block const& block) {
-#if GF_LL_VERSION >= 2660
+#if GF_LL_VERSION >= 2660 || defined(GF_CLIENT)
+    // The 26.51 ItemStack overload is server-only too.
     return stack.mItem ? stack.mItem->getDestroySpeed(stack, block) : 1.0f;
 #else
     return stack.getDestroySpeed(block);
