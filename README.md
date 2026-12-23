@@ -13,13 +13,20 @@ LeviLauncher). The goal is the complete experience: every feature, interaction a
 
 ## Status
 
-Preview. Everything is in: the dimension and its portal, the 22 biomes and
+Preview. The mod includes the dimension and its portal, the 22 biomes and
 terrain, every landmark with its boss (Naga, Lich, Minoshroom, Hydra, Knight Phantoms, Ur-Ghast, Alpha Yeti,
 Snow Queen, giants, final castle), the mobs, blocks, items, armour, artifacts, the uncrafting table and maps,
 Travellers' Gear, advancements, the sky and weather, and original sounds and structure templates. Every unit
 is checked by the server selftests (about 960 in game, plus the C++ unit tests). Expect rough edges: the
 client-mod screenshot review is still pending, and what Bedrock cannot do (or does differently) is listed in
 [docs/spec/not-ported.md](docs/spec/not-ported.md). Report problems in the issues.
+
+The 26.60 port needs in-game testing. Use a boss pattern **on a loom** with a banner and dye
+in your inventory. It uses the first banner and dye, keeps the pattern, and needs a free slot
+for a stacked banner. The old native pattern picker remains on 26.51 only. On 26.60 the layer is
+saved in item data and recorded on placement, but the native renderer may show a plain banner.
+Map markers, leaf and water tints, equipment icons and HUD effects also use different render
+paths. Test on a copy of the world before upgrading; see [game checks](tools/e2e/README.md).
 
 | | |
 |---|---|
@@ -42,8 +49,8 @@ lip install github.com/MiracleForest/GloamingForest#26_51    # LeviLamina 26.51 
 lip picks the server or the client build for the workspace. By hand: each release has one ZIP per side
 and LeviLamina line, `gloamingforest-<server|client>-win-x64-ll<line>.zip` (for example
 `gloamingforest-server-win-x64-ll26.60.zip`). Extract into `mods/GloamingForest/` on both clients
-and 26.60 BDS. Only 26.51 BDS uses `plugins/GloamingForest/`. Players with the client mod get
-the full experience; vanilla Bedrock clients can join a server running the mod with best-effort
+and 26.60 BDS. Only 26.51 BDS uses `plugins/GloamingForest/`. Use matching client and server
+builds; vanilla Bedrock clients can join a server running the mod with best-effort
 fallbacks.
 
 In game: `/gloamingforest`; operators can edit the settings with

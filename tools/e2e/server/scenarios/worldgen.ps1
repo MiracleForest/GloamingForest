@@ -7,7 +7,7 @@
 # carvers, the spawn engine (Java's default spawn checks), upstream's landmark rules (controlled spawns
 # and no_structure over a start F6 forced) and the block / biome tags (gf::tags of F9), the dev functions run
 # through /function, a server map over custom / vanilla biome columns, the 200-chunk generation
-# timing of the whole pipeline and, when F4's dimension exists, the in-dimension generator run
+# timing of the whole pipeline and the required in-dimension generator run
 # (selftests "worldgen.*"). The timing lines are the budget record of the run.
 Wait-LogLine 'GloamingForest world ready' 120 | Out-Null
 
@@ -43,21 +43,19 @@ $rules = $log | Select-String -Pattern 'worldgen landmark rules: (forced starts 
 if (-not $rules) { throw 'worldgen.landmark_rules did not check the forced starts' }
 Write-Step "landmark rules: $($rules.Matches[0].Groups[1].Value)"
 
-# The generator in the Gloaming Forest: required once the dimension exists (F4 installs it, and the
-# generator hook logs that it took over the dimension's generator); otherwise a distinct skip line.
-$gen = $log | Select-String -Pattern 'worldgen generator: (in-dimension run: .*|skipped, .*)' | Select-Object -Last 1
-if (-not $gen) { throw 'no worldgen generator line (neither an in-dimension run nor the skip)' }
-$dimension = [bool](Get-ServerLog | Select-String -Pattern 'Gloaming Forest generator installed' -Quiet)
-if ($dimension -and $gen.Line -notmatch 'in-dimension run') { throw 'the Gloaming Forest generator is installed but worldgen.generator did not run in the dimension' }
+# Neither SDK line may silently fall back to the vanilla void generator or skip this test.
+if (-not (Get-ServerLog | Select-String -Pattern 'Gloaming Forest generator installed in custom dimension gloamingforest:gloaming_forest' -Quiet)) {
+    throw 'the custom dimension did not install the Gloaming Forest generator'
+}
+$gen = $log | Select-String -Pattern 'worldgen generator: in-dimension run: [1-9]\d* chunks generated .* [1-9]\d* decorated ' | Select-Object -Last 1
+if (-not $gen) { throw 'expected new chunks to be generated and decorated in the custom dimension' }
 Write-Step $gen.Matches[0].Value
 # in the dimension the generator writes the biome source's biome (the probe, which the prelaunch
 # installed) into the chunks it makes: the regression guard of spike S2's server half
 $genBiome = $log | Select-String -Pattern 'worldgen generator: generated chunk biome (\S+)' | Select-Object -Last 1
-if ($gen.Line -match 'in-dimension run') {
-    if (-not $genBiome) { throw 'the in-dimension run logged no generated chunk biome (probe not installed?)' }
-    if ($genBiome.Matches[0].Groups[1].Value -ne 'gf_test:worldgen_probe') { throw "a generated chunk holds $($genBiome.Matches[0].Groups[1].Value), not the probe gf_test:worldgen_probe" }
-}
-if ($genBiome) { Write-Step "biome of a chunk the generator made: $($genBiome.Matches[0].Groups[1].Value)" }
+if (-not $genBiome) { throw 'the in-dimension run logged no generated chunk biome (probe not installed?)' }
+if ($genBiome.Matches[0].Groups[1].Value -ne 'gf_test:worldgen_probe') { throw "a generated chunk holds $($genBiome.Matches[0].Groups[1].Value), not the probe gf_test:worldgen_probe" }
+Write-Step "biome of a chunk the generator made: $($genBiome.Matches[0].Groups[1].Value)"
 
 # Spike S2: the custom probe biome was registered from the test pack and written into a chunk, and
 # a server map draws it with its own colours.

@@ -17,11 +17,14 @@ $mark = Get-LogMark
 $r = Invoke-SelfTest 'building.*'
 if ($r.Fail -gt 0) { throw "$($r.Fail) building selftest(s) failed" }
 if ($r.Pass -lt 14) { throw "expected at least 14 building selftests to pass, got $($r.Pass)" }
-if (-not (Get-ServerLog -Since 0 | Select-String -Pattern 'building: 9 banner patterns registered' -Quiet)) { throw 'upstream banner patterns were not registered at load' }
+$oldLoom = $script:LLVersion -eq '26.51.7'
+$patterns = if ($oldLoom) { 'building: 9 banner patterns registered' } else { 'building: 9 loom patterns available' }
+if (-not (Get-ServerLog -Since 0 | Select-String -Pattern $patterns -Quiet)) { throw 'boss patterns unavailable' }
 if (-not (Get-ServerLog -Since $mark | Select-String -Pattern 'building: trophy gloamingforest:hydra_trophy sounds entity\.gloamingforest\.hydra\.growl' -Quiet)) {
     throw 'the powered / clicked hydra trophy played no sound'
 }
 if (-not (Get-ServerLog -Since $mark | Select-String -Pattern 'building: dispenser put gloamingforest:minoshroom_trophy on' -Quiet)) { throw 'the dispenser did not equip the trophy' }
 if (-not (Get-ServerLog -Since $mark | Select-String -Pattern 'building: rope at .* broke' -Quiet)) { throw 'no rope broke without support' }
-if (-not (Get-ServerLog -Since $mark | Select-String -Pattern 'building: the server''s loom crafted a banner with gf_naga' -Quiet)) { throw 'the server did not craft an upstream banner from a loom request' }
+$craft = if ($oldLoom) { 'building: the server''s loom crafted a banner with gf_naga' } else { 'building: loom applied gf_naga in colour 1' }
+if (-not (Get-ServerLog -Since $mark | Select-String -Pattern $craft -Quiet)) { throw 'the server did not craft a naga banner at a loom' }
 Write-Step "building selftests: pass=$($r.Pass)"
