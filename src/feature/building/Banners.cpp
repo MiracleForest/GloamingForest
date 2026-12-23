@@ -36,6 +36,15 @@
 #include "feature/ext/building/PatternItems.h"
 #include "game/Items.h"
 #include "mod/Log.h"
+#if GF_LL_VERSION >= 2660
+#include "feature/common/BlockData.h"
+#include "feature/common/Interactions.h"
+#include "mc/deps/nbt/CompoundTag.h"
+#include "mc/deps/nbt/ListTag.h"
+#include "mc/world/actor/player/Inventory.h"
+#include "mc/world/actor/player/Player.h"
+#include <array>
+#endif
 
 namespace gf::feature::building {
 
@@ -67,6 +76,101 @@ std::optional<BannerSpec> bannerOfItem(std::string_view itemId) {
     return std::nullopt;
 }
 
+#if GF_LL_VERSION >= 2660
+namespace ia = common::interactions;
+namespace bx = ::gf::building::ext;
+namespace {
+ia::HandlerId loomUse, bannerPlacement;
+
+// ItemColor is the reverse of the wool metadata order.
+constexpr std::array<std::string_view, 16> dyes{
+    "black", "red", "green", "brown", "blue", "purple", "cyan", "light_gray",
+    "gray", "pink", "lime", "yellow", "light_blue", "magenta", "orange", "white"
+};
+
+ia::Result usePattern(ia::UseOnContext const& c) {
+    auto spec = bannerOfItem(c.itemId);
+    if (!spec) return ia::Result::Pass;
+    if (!c.firstEvent) return ia::Result::Consume;
+    if (bx::patternItemOf(spec->nameId) != game::items::idOf(c.item)) return ia::Result::Deny;
+    auto& inv = c.player.getInventory();
+    int banner = -1, dye = -1, color = -1, empty = -1;
+    for (int i = 0; i < inv.getContainerSize(); ++i) {
+        auto const& stack = inv.getItem(i);
+        if (stack.isNull()) {
+            if (empty < 0) empty = i;
+            continue;
+        }
+        auto id = game::items::idOf(stack);
+        if (banner < 0 && id == "minecraft:banner") banner = i;
+        if (dye < 0 && id.starts_with("minecraft:") && id.ends_with("_dye")) {
+            auto name = std::string_view(id).substr(10, id.size() - 14);
+            auto it = std::find(dyes.begin(), dyes.end(), name);
+            if (it != dyes.end()) {
+                dye = i;
+                color = static_cast<int>(it - dyes.begin());
+            }
+        }
+    }
+    if (banner < 0 || dye < 0) return ia::Result::Deny;
+    ItemStack input = inv.getItem(banner), pigment = inv.getItem(dye);
+    auto result = loomResult(input, spec->nameId, color);
+    if (!result) return ia::Result::Deny;
+    int output = input.mCount == 1 ? banner : empty;
+    if (output < 0) return ia::Result::Deny;
+    pigment.remove(1);
+    if (output != banner) {
+        input.remove(1);
+        inv.setItem(banner, input);
+    }
+    inv.setItem(dye, pigment);
+    inv.setItem(output, *result);
+    log().info("building: loom applied {} in colour {}", spec->nameId, color);
+    return ia::Result::Consume;
+}
+} // namespace
+
+// The native registry is private. Keep the actual pattern name and every existing
+// layer in the item's NBT, including layers unknown to the engine.
+std::optional<ItemStack> loomResult(ItemStack const& banner, std::string const& patternId, int dyeColor) {
+    if (banner.isNull() || game::items::idOf(banner) != "minecraft:banner" || !bannerOfPatternId(patternId)
+        || dyeColor < 0 || dyeColor > 15) return std::nullopt;
+    auto tag = banner.mUserData ? banner.mUserData->clone() : std::make_unique<CompoundTag>();
+    if (!tag->contains("Base")) (*tag)["Base"] = static_cast<int>(banner.getAuxValue());
+    if (!tag->contains("Type")) (*tag)["Type"] = 0;
+    if (!tag->contains("Patterns")) (*tag)["Patterns"] = ListTag{};
+    auto& layers = (*tag)["Patterns"];
+    if (!layers.hold<ListTag>()) return std::nullopt;
+    auto& list = layers.get<ListTag>();
+    if (list.size() >= 6 || (!list.empty() && !list.front().hold<CompoundTag>())) return std::nullopt;
+    auto layer = std::make_unique<CompoundTag>();
+    (*layer)["Pattern"] = patternId;
+    (*layer)["Color"] = dyeColor;
+    list.add(std::move(layer));
+    ItemStack out = banner;
+    out.mCount = 1;
+    out.setUserData(std::move(tag));
+    return out;
+}
+
+void installBannerHooks() {
+    for (auto const& s : bannerPatterns()) bx::registerPatternItem(s.nameId, std::string(kNs) + s.boss + "_banner_pattern");
+    loomUse = ia::onUseOn({.block = "minecraft:loom"}, usePattern);
+    bannerPlacement = ia::onPlace({.item = "minecraft:banner"}, [](ia::PlaceContext const& c) {
+        if (!c.itemBefore || (c.blockId != "minecraft:standing_banner" && c.blockId != "minecraft:wall_banner")) return;
+        auto tag = game::items::userData(*c.itemBefore);
+        if (!tag || !tag->contains("Patterns")) return;
+        auto layers = (*tag)["Patterns"].toSnbt();
+        if (layers.find("gf_") != std::string::npos) common::blockdata::edit(c.pos)["building.banner"] = layers;
+    });
+    log().info("building: {} loom patterns available by using the pattern on a loom", bannerPatterns().size());
+}
+
+void uninstallBannerHooks() {
+    ia::remove(loomUse);
+    ia::remove(bannerPlacement);
+}
+#else
 namespace {
 
 // BannerPatternItem::Type has 10 vanilla values; upstream's patterns take the values after them (the type
@@ -145,4 +249,5 @@ void installBannerHooks() {
 
 void uninstallBannerHooks() { ::gf::building::ext::uninstallPatternItems(); }
 
+#endif
 } // namespace gf::feature::building

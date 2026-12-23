@@ -42,16 +42,20 @@ struct BuildingModule {
     // still empty at load and the patterns join at install (game start, no world yet). Banners carry
     // the pattern's nameID string on disk and over the network, never the index.
     void load() {
+#if GF_LL_VERSION < 2660
         int n = registerBannerPatterns();
         if (n >= 0) log().info("building: {} banner patterns registered", n);
+#endif
     }
     void install() {
+#if GF_LL_VERSION < 2660
         if (!bannerPatternsRegistered()) {
             int n = registerBannerPatterns();
             if (n < 0) log().error("building: the banner pattern registry is empty at install: upstream patterns not registered");
             else log().info("building: {} banner patterns registered", n);
         }
         logBannerIds();
+#endif
         installBannerHooks();
         installTrophies();
         installNagastone();

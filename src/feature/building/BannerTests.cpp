@@ -31,6 +31,8 @@
 #include "mc/world/level/block/actor/BlockActor.h"
 
 #include "feature/building/Building.h"
+#include "feature/common/BlockData.h"
+#include "feature/ext/building/PatternItems.h"
 #include "game/Blocks.h"
 #include "game/Items.h"
 #include "mod/Log.h"
@@ -38,6 +40,7 @@
 
 namespace gf::feature::building {
 
+#if GF_LL_VERSION < 2660
 std::optional<ItemStack> loomResult(ItemStack const& banner, std::string const& patternId, int dyeColor) {
     // LoomMenu#setupResultSlot (the loom's craft: CraftHandlerLoom on Bedrock): a copy of the banner
     // with one more layer {pattern, colour}; at most 6 layers (Java's BannerPatternLayers limit,
@@ -56,6 +59,7 @@ std::optional<ItemStack> loomResult(ItemStack const& banner, std::string const& 
     out.setUserData(std::make_unique<CompoundTag>(std::move(*tag)));
     return out;
 }
+#endif
 
 } // namespace gf::feature::building
 
@@ -90,6 +94,13 @@ bool realPlayerTagged(char const* tag) {
 GF_REGISTER_SELFTEST("building.banner_loom", [](Context& ctx) -> ll::coro::CoroTask<> {
     // GloamingBannerPatterns: nine patterns, each unlocked by its own pattern item in the loom
     for (auto const& s : b::bannerPatterns()) {
+#if GF_LL_VERSION >= 2660
+        auto id = gf::building::ext::patternItemOf(s.nameId);
+        auto own = gf::game::items::make(id);
+        ctx.require(own && gf::game::items::idOf(*own) == "gloamingforest:" + s.boss + "_banner_pattern", s.gfId);
+        auto spec = b::bannerOfItem(id);
+        ctx.check(spec && spec->nameId == s.nameId, "a pattern unlocks only its own layer");
+#else
         auto const* p = b::findBannerPattern(s.nameId);
         ctx.check(p != nullptr, "pattern " + s.gfId + " registered as " + s.nameId);
         if (!p) continue;
@@ -100,19 +111,28 @@ GF_REGISTER_SELFTEST("building.banner_loom", [](Context& ctx) -> ll::coro::CoroT
             if (o.boss != s.boss)
                 if (auto other = gf::game::items::make("gloamingforest:" + o.boss + "_banner_pattern"))
                     if (p->matchesPatternItem(*other)) ctx.check(false, o.boss + " banner pattern must not unlock " + s.nameId);
+#endif
         ctx.check(own->getMaxStackSize() == 1, s.boss + " banner pattern stacks to 1");
     }
+#if GF_LL_VERSION >= 2660
+    ctx.check(gf::building::ext::patternItemOf("cre").empty(), "no override of a vanilla pattern");
+#else
     if (auto const* creeper = b::findBannerPattern("cre"))
         if (auto naga = gf::game::items::make("gloamingforest:naga_banner_pattern")) ctx.check(!creeper->matchesPatternItem(*naga), "a vanilla pattern ignores upstream's items");
+#endif
 
     // the loom's result: a white banner + the naga pattern + red dye (1)
     auto banner = gf::game::items::make("minecraft:banner", 1, 15);
     ctx.require(banner.has_value(), "a white banner");
     auto result = b::loomResult(*banner, "gf_naga", 1);
     ctx.require(result.has_value(), "the loom makes a banner");
+#if GF_LL_VERSION >= 2660
+    ctx.check(result->mUserData && result->mUserData->toSnbt().find("gf_naga") != std::string::npos, "the banner carries the naga layer");
+#else
     auto layers = BannerItem::getPatternAndColorPairsFromItemStack(*result);
     bool found  = std::any_of(layers.begin(), layers.end(), [](auto const& l) { return *l.first->mNameID == "gf_naga"; });
     ctx.check(found, "the result's layer is upstream's naga pattern (" + std::to_string(layers.size()) + " layer(s))");
+#endif
     // a seventh layer is refused
     auto full = *result;
     for (int i = 0; i < 5; ++i) full = *b::loomResult(full, "gf_lich", 4);
@@ -154,9 +174,15 @@ GF_REGISTER_SELFTEST("building.banner_loom", [](Context& ctx) -> ll::coro::CoroT
         auto* actor = region->getBlockEntity(gf::game::blockPos(above));
         ctx.check(actor != nullptr && ctx.blockAt(above) == "minecraft:standing_banner", "a standing banner of " + s.nameId + " (" + ctx.blockAt(above) + ")");
         if (!actor) continue;
+#if GF_LL_VERSION >= 2660
+        auto* doc = gf::feature::common::blockdata::get(above);
+        ctx.check(doc && doc->value("building.banner", std::string{}).find(s.nameId) != std::string::npos,
+                  "the placed banner retains " + s.nameId);
+#else
         auto const& patterns = *static_cast<BannerBlockActor*>(actor)->mPatterns;
         auto const* want     = b::findBannerPattern(s.nameId);
         ctx.check(want && std::find(patterns.begin(), patterns.end(), want->mID) != patterns.end(), "the placed banner shows " + s.nameId);
+#endif
     }
     if (show) {
         gf::log().info("building: upstream banners shown at {} {} {}", p.x, p.y + 1, p.z + 2);
@@ -175,8 +201,14 @@ GF_REGISTER_SELFTEST("building.shield_pattern", [](Context& ctx) {
     auto tag = CompoundTag::fromSnbt("{Base:15,Patterns:[{Color:1,Pattern:\"gf_naga\"}]}");
     ctx.require(tag.has_value(), "the shield's pattern data");
     shield->setUserData(std::make_unique<CompoundTag>(std::move(*tag)));
+#if GF_LL_VERSION >= 2660
+    auto save = SaveContextFactory::createCloneSaveContext();
+    auto saved = shield->save(*save);
+    ctx.check(saved && saved->toSnbt().find("gf_naga") != std::string::npos, "shield saves its naga layer");
+#else
     auto layers = BannerItem::getPatternAndColorPairsFromItemStack(*shield);
     ctx.check(std::any_of(layers.begin(), layers.end(), [](auto const& l) { return l.first && *l.first->mNameID == "gf_naga"; }), "the shield carries upstream's naga pattern");
+#endif
     if (!realPlayerTagged(kShield)) return;
     auto* level = ll::service::getLevel().as_ptr();
     ctx.require(level != nullptr, "level");

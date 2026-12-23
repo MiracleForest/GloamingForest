@@ -36,6 +36,7 @@
 #include "mc/world/actor/player/Inventory.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/item/Item.h"
+#include "mc/world/item/BannerItem.h"
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/item/SaveContext.h"
 #include "mc/world/item/SaveContextFactory.h"
@@ -248,12 +249,21 @@ bool setTrimProbe(bool add) {
 } // namespace
 
 GF_REGISTER_SELFTEST("item.spike_banner_registry", [](Context& ctx) {
+#if GF_LL_VERSION >= 2660
+    auto probe = bannerWith(kUnknownPattern);
+    ctx.require(probe.has_value(), "mixed vanilla and non-native patterns");
+    auto patterns = BannerItem::getPatternAndColorPairsFromItemStack(*probe);
+    ctx.check(std::any_of(patterns.begin(), patterns.end(), [](auto const& layer) {
+        return *layer.first->mNameID == "cre";
+    }), "native layers still resolve alongside an unknown layer");
+#else
     auto const& patterns = BannerPattern::mPatterns();
     std::set<std::string> names;
     for (auto const& p : patterns) names.insert(*p.mNameID);
     ctx.check(patterns.size() >= 38, "Bedrock's banner pattern registry is a fixed vector (got " + std::to_string(patterns.size()) + ")");
     ctx.check(names.contains("cre"), "vanilla ids are known");
     ctx.info(std::string("the probe pattern ") + kUnknownPattern + (names.contains(kUnknownPattern) ? " is registered (client build: appended)" : " is unknown"));
+#endif
     auto banner = bannerWith(kUnknownPattern);
     ctx.require(banner.has_value(), "a banner with an unknown pattern id");
     // the server keeps the unknown id through a save / load round trip
@@ -270,6 +280,20 @@ GF_REGISTER_SELFTEST("item.spike_banner_registry", [](Context& ctx) {
 // registry is a plain vector, so a pattern can be appended (the client of a local world shares it
 // with its integrated server). The client e2e photographs a banner with it (local mode).
 GF_REGISTER_SELFTEST("item.spike_banner_append", [](Context& ctx) {
+#if GF_LL_VERSION >= 2660
+    // The new SDK has no native append operation. Exercise the extension's
+    // storage boundary: an extra layer must not erase the vanilla one.
+    auto probe = bannerWith(kUnknownPattern);
+    ctx.require(probe && probe->mUserData, "an appended non-native layer");
+    auto save = SaveContextFactory::createCloneSaveContext();
+    auto saved = probe->save(*save);
+    ctx.require(saved != nullptr, "the mixed banner saves");
+    auto loaded = ItemStack::fromTag(*saved);
+    ctx.require(loaded.mUserData != nullptr, "the mixed banner loads");
+    auto data = loaded.mUserData->toSnbt();
+    ctx.check(data.find("cre") < data.find(kUnknownPattern) && data.find(kUnknownPattern) != std::string::npos,
+              "the two layers keep their order");
+#else
     auto& patterns = const_cast<std::vector<BannerPattern>&>(BannerPattern::mPatterns());
     bool  known    = std::any_of(patterns.begin(), patterns.end(), [](BannerPattern const& p) { return *p.mNameID == kUnknownPattern; });
     ctx.info("banner pattern registry: " + std::to_string(patterns.size()) + " of capacity " + std::to_string(patterns.capacity()));
@@ -286,6 +310,7 @@ GF_REGISTER_SELFTEST("item.spike_banner_append", [](Context& ctx) {
     known = std::any_of(patterns.begin(), patterns.end(), [](BannerPattern const& p) { return *p.mNameID == kUnknownPattern; });
     ctx.check(known, "the appended pattern is in the registry");
     ctx.info("banner patterns after the append: " + std::to_string(patterns.size()));
+#endif
 });
 #endif
 
@@ -597,7 +622,7 @@ GF_REGISTER_SELFTEST("item.spike_client_clear", [](Context& ctx) {
     setTrimProbe(false);
     unregisterFixtures();
     ctx.info("S6 carriers taken back: " + std::to_string(taken));
-#ifdef GF_CLIENT
+#if defined(GF_CLIENT) && GF_LL_VERSION < 2660
     // the probe pattern of item.spike_banner_append (last in the registry: no other pattern moves)
     auto& patterns = const_cast<std::vector<BannerPattern>&>(BannerPattern::mPatterns());
     if (!patterns.empty() && *patterns.back().mNameID == kUnknownPattern) patterns.pop_back();
