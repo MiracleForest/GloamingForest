@@ -265,7 +265,7 @@ GF_REGISTER_SUBCOMMAND([](ll::command::CommandHandle& cmd) {
     namespace ar = gf::feature::artifacts;
     // ShieldCommand: requires(permission 2); no feedback, result 1; non-living targets are ignored
     auto run = [](CommandOrigin const& origin, CommandOutput& output, CommandSelector<Actor> const& selector, int amount, bool temp, bool add) {
-        if (!gf::commands::isAdmin(origin)) return output.error("commands.generic.unknown", {CommandOutputParameter("shield")});
+        if (!gf::commands::isAdmin(origin)) return output.error("commands.generic.unknown", {CommandOutputParameter(std::string("shield"))});
         auto targets = selector.results(origin);
         if (targets.empty()) return output.error("commands.generic.noTargetMatch");
         if (targets.size() > 1) return output.error("commands.generic.tooManyTargets");

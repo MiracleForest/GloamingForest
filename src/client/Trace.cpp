@@ -43,6 +43,26 @@ void pollScreen() {
 }
 } // namespace
 
+#if GF_LL_VERSION >= 2660
+// The packet callback is private. Observe the applied local-player position on the
+// client thread instead. A mode can stay set across several ticks.
+void pollTeleport() {
+    static bool teleporting = false;
+    auto* player = currentPlayer();
+    if (!player) {
+        teleporting = false;
+        return;
+    }
+    auto mode = player->getEntityContext().tryGetComponent<PlayerPositionModeComponent>();
+    bool now = mode && mode->mPositionMode == PlayerPositionModeComponent::PositionMode::Teleport;
+    if (now && !teleporting) {
+        auto const& p = player->getPosition();
+        auto const& r = player->getRotation();
+        log().info("client teleported to {:.2f} {:.2f} {:.2f} ({:.1f} {:.1f})", p.x, p.y, p.z, r.y, r.x);
+    }
+    teleporting = now;
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     ClientTeleportTraceHook,
     ll::memory::HookPriority::Normal,
@@ -60,6 +80,7 @@ LL_TYPE_INSTANCE_HOOK(
     Vec2 const& r = packet.mRot;
     log().info("client teleported to {:.2f} {:.2f} {:.2f} ({:.1f} {:.1f})", p.x, p.y, p.z, r.y, r.x);
 }
+#endif
 
 class ClientTraceModule {
 public:
@@ -67,10 +88,16 @@ public:
         auto& bus = ll::event::EventBus::getInstance();
         mListeners.push_back(bus.emplaceListener<ll::event::ClientLevelTickEvent>([](auto&) { pollScreen(); }));
         mListeners.push_back(bus.emplaceListener<ll::event::ClientExitLevelEvent>([](auto&) { lastScreen().clear(); }));
+#if GF_LL_VERSION >= 2660
+        mListeners.push_back(bus.emplaceListener<ll::event::ClientLevelTickEvent>([](auto&) { pollTeleport(); }));
+#else
         ClientTeleportTraceHook::hook();
+#endif
     }
     void uninstall() {
+#if GF_LL_VERSION < 2660
         ClientTeleportTraceHook::unhook();
+#endif
         auto& bus = ll::event::EventBus::getInstance();
         for (auto& l : mListeners) bus.removeListener(l);
         mListeners.clear();

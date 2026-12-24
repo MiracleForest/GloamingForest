@@ -1061,8 +1061,6 @@ GF_REGISTER_SELFTEST("combat.child_source", [](Context& ctx) {
     auto& child = ctx.spawnPlayer("gf_combat_child");
     ActorDamageByChildActorSource source(child, owner, SharedTypes::Legacy::ActorDamageCause::Projectile);
     auto [attacker, direct] = gf::combat::entitiesOf(source);
-    ctx.info("raw: getEntityUniqueID " + std::string(source.getEntityUniqueID().rawID == owner.getOrCreateUniqueID().rawID ? "owner" : "child")
-             + ", getDamagingEntityUniqueID " + (source.getDamagingEntityUniqueID().rawID == owner.getOrCreateUniqueID().rawID ? "owner" : "child"));
     ctx.check(attacker == &owner, "the attacker is the owner");
     ctx.check(direct == &child, "the direct entity is the projectile");
     ActorDamageByActorSource melee(owner, SharedTypes::Legacy::ActorDamageCause::EntityAttack);

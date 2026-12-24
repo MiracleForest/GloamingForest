@@ -667,6 +667,21 @@ LL_TYPE_INSTANCE_HOOK(EntitySetTargetHook, ll::memory::HookPriority::Normal, Mob
 LL_TYPE_INSTANCE_HOOK(EntityPortalHook, ll::memory::HookPriority::Normal, Mob, &Mob::$canChangeDimensionsUsingPortal, bool) {
     return gf::feature::entity::portalAllowed(*this) && origin(); // refused types never reach the engine's rule
 }
+#if GF_LL_VERSION >= 2660
+// The 26.60 SDK exposes the actual dimension change, but only Mob's portal query thunk.
+// Do not block commands or other non-portal teleports.
+LL_TYPE_INSTANCE_HOOK(
+    ActorPortalHook,
+    ll::memory::HookPriority::Normal,
+    Actor,
+    static_cast<void (Actor::*)(DimensionType)>(&Actor::$changeDimension),
+    void,
+    DimensionType destination
+) {
+    if (isInsidePortal() && !gf::feature::entity::portalAllowed(*this)) return;
+    origin(destination);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(ActorPortalHook, ll::memory::HookPriority::Normal, Actor, &Actor::$canChangeDimensionsUsingPortal, bool) {
     return gf::feature::entity::portalAllowed(*this) && origin(); // refused types never reach the engine's rule
 }
@@ -679,6 +694,7 @@ LL_TYPE_INSTANCE_HOOK(
 ) {
     return gf::feature::entity::portalAllowed(*this) && origin(); // refused types never reach the engine's rule
 }
+#endif
 
 // ---- contract -----------------------------------------------------------------------------------
 
@@ -722,15 +738,28 @@ void setProperty(Actor& actor, std::string const& name, PropertyValue const& val
         if (warned.insert(actor.getTypeName()).second) log().warn("entity: {} declares no properties ({})", actor.getTypeName(), name);
         return;
     }
+#if GF_LL_VERSION >= 2660
+    auto hash = HashedString::computeHash(name);
+    bool queued = std::visit([&]<typename T>(T const& x) {
+        if constexpr (std::is_same_v<T, bool>) return ActorPropertyUtils::tryQueueBoolValue(*props, actor, hash, x);
+        else if constexpr (std::is_same_v<T, int>) return ActorPropertyUtils::tryQueueIntValue(*props, actor, hash, x);
+        else if constexpr (std::is_same_v<T, float>) return ActorPropertyUtils::tryQueueFloatValue(*props, actor, hash, x);
+        else return ActorPropertyUtils::tryQueueEnumIndexValueByString(*props, actor, hash, x);
+    }, value);
+#else
     std::variant<int, float, bool, std::string> v;
     std::visit([&](auto const& x) { v = x; }, value);
-    if (!ActorPropertyUtils::tryQueueVariantValue(*props, actor, HashedString::computeHash(name), v)) {
+    bool queued = ActorPropertyUtils::tryQueueVariantValue(*props, actor, HashedString::computeHash(name), v);
+#endif
+    if (!queued) {
         static std::set<std::string> warned;
         if (warned.insert(actor.getTypeName() + "|" + name).second)
             log().warn("entity: {} has no property {} of that type", actor.getTypeName(), name);
         return;
     }
+#if GF_LL_VERSION < 2660
     actor._applyPendingPropertyChanges();
+#endif
 }
 
 void addGoal(Mob& mob, int priority, GoalPtr goal) {
@@ -803,6 +832,13 @@ void setCanUsePortal(std::string const& entityId, bool canUse) {
     else fe::reg().noPortal.insert(entityId);
 }
 
+bool canUsePortal(Actor const& actor) {
+#if GF_LL_VERSION >= 2660
+    if (!actor.hasCategory(ActorCategory::Mob) && !fe::portalAllowed(actor)) return false;
+#endif
+    return actor.canChangeDimensionsUsingPortal();
+}
+
 } // namespace ext
 
 } // namespace gf::entity
@@ -830,7 +866,9 @@ public:
         EntitySetTargetHook::hook();
         EntityPortalHook::hook();
         ActorPortalHook::hook();
+#if GF_LL_VERSION < 2660
         FallingBlockPortalHook::hook();
+#endif
         auto& bus = ll::event::EventBus::getInstance();
         listeners().push_back(bus.emplaceListener<ll::event::ServerLevelTickEvent>([](ll::event::ServerLevelTickEvent&) {
             for (auto const& fn : reg().levelTicks) guarded("level tick", "-", fn);
@@ -896,7 +934,9 @@ public:
         auto& bus = ll::event::EventBus::getInstance();
         for (auto& l : listeners()) bus.removeListener(l);
         listeners().clear();
+#if GF_LL_VERSION < 2660
         FallingBlockPortalHook::unhook();
+#endif
         ActorPortalHook::unhook();
         EntityPortalHook::unhook();
         EntitySetTargetHook::unhook();

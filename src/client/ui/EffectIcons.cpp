@@ -122,7 +122,8 @@ LL_TYPE_INSTANCE_HOOK(
     int                       pass
 ) {
     namespace hud = gf::client::hud;
-    std::vector<std::pair<std::size_t, MobEffectInstance>> taken;
+    // Mark the slot empty only during HUD rendering; the instance owns non-copyable data.
+    std::vector<std::pair<std::size_t, unsigned>> taken;
     std::vector<MobEffectInstance>*                        list = nullptr;
     if (hud::icons().any.load(std::memory_order_relaxed)) {
         try {
@@ -132,18 +133,18 @@ LL_TYPE_INSTANCE_HOOK(
                 for (std::size_t i = 0; i < list->size(); ++i) {
                     auto& inst = (*list)[i];
                     if (inst.mId == 0 || !hud::hiddenBy(fns, hud::viewOf(inst))) continue;
-                    taken.emplace_back(i, inst);
-                    inst = MobEffectInstance::NO_EFFECT();
+                    taken.emplace_back(i, inst.mId);
+                    inst.mId = 0;
                 }
                 if (!taken.empty() && hud::icons().hidden.fetch_add(taken.size(), std::memory_order_relaxed) == 0)
-                    gf::log().info("ui: effect icon hidden from the HUD ({})", hud::viewOf(taken.front().second).id);
+                    gf::log().info("ui: effect icon hidden from the HUD ({})", MobEffect::getNameById(taken.front().second));
             }
         } catch (...) {}
     }
     origin(renderContext, client, owner, pass);
     if (list)
         for (auto& [i, inst] : taken)
-            if (i < list->size()) (*list)[i] = std::move(inst);
+            if (i < list->size()) (*list)[i].mId = inst;
 }
 
 namespace gf::client::hud {

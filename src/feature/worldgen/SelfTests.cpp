@@ -1263,16 +1263,20 @@ GF_REGISTER_SELFTEST("worldgen.custom_biome_map", [](Context& ctx) -> ll::coro::
     gf::core::GlobalPos far{dim, box.minX + 6000, box.minY, box.minZ};
     ctx.require(co_await ctx.ensureLoaded(far), "the map area loads");
     auto& map = level->createMapSavedData(level->getNewUniqueID(), BlockPos{far.x, far.y, far.z}, DimensionType(dim), 0);
-    // the map is only a sampling buffer: never saved, removed from the map manager at the end of the
-    // test (also when a check aborts it), so no map record is left in the world
+    // The map is only a sampling buffer. On 26.60 only the game's manager can destroy its
+    // maps; leave the clean entry with it until level teardown, even on an aborted test.
     map.mDirtyForSave = false;
     struct DropMap {
         ActorUniqueID id;
         ~DropMap() {
             auto level = ll::service::getLevel();
             if (!level) return;
+#if GF_LL_VERSION >= 2660
+            if (auto* buffer = level->getMapSavedData(id)) buffer->mDirtyForSave = false;
+#else
             if (auto* manager = level->getMapDataManager().get().get()) manager->mMapData->erase(id);
             (void)level->getLevelStorage().deleteData(MapItemSavedData::getSerializationKey(id), DBHelpers::Category::Item);
+#endif
         }
     } dropMap{*map.mMapId};
     BlockPos origin = *map.mOrigin;

@@ -5,7 +5,7 @@
 # 1.26.50, spikes S3 / S7), so the inventory contract's native backend (a game container in its
 # block actor) is tested whatever upstream's chests use (combat.inventory_native_*). The pack lives only in
 # this run's slot; nothing ships.
-$pack = Join-Path $script:SlotDir "plugins\$script:ModName\behavior_packs\GloamingForest_Combat_Probe_BP"
+$pack = Join-Path $script:SlotDir "$(Get-ModsDirName $script:BaseDir)\$script:ModName\behavior_packs\GloamingForest_Combat_Probe_BP"
 New-Item -ItemType Directory -Force (Join-Path $pack 'blocks') | Out-Null
 @'
 {

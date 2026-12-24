@@ -1455,11 +1455,12 @@ GF_REGISTER_SELFTEST("structure.paintings", [](Context& ctx) -> ll::coro::CoroTa
     Actor* baroque = nullptr;
     Actor* aztec   = nullptr;
     for (auto* a : hung) {
-        auto const* motif = static_cast<Painting*>(a)->mMotif;
-        BlockPos    at    = game::blockPosOf(a->getPosition());
-        if (motif == &Motif::mKebab() && at.x == front.x && at.y == front.y) kebab = a;
-        if (motif == &Motif::mBaroque()) baroque = a;
-        if (motif == &Motif::mAztec()) aztec = a;
+        auto description = blockentities::describePainting(*a);
+        if (!description) continue;
+        auto const& at = description->block;
+        if (description->variant == "minecraft:kebab" && at.x == front.x && at.y == front.y) kebab = a;
+        if (description->variant == "minecraft:baroque") baroque = a;
+        if (description->variant == "minecraft:aztec") aztec = a;
     }
     ctx.check(kebab != nullptr, "the hung painting shows the requested motive (kebab)");
     ctx.check(aztec == nullptr, "the game does not hang a painting over one that hangs there");
@@ -1526,7 +1527,9 @@ GF_REGISTER_SELFTEST("structure.painting_rules", [](Context& ctx) -> ll::coro::C
     auto hung = paintingsIn(*source, BlockBox{covered.x, covered.y, covered.z, covered.x, covered.y, covered.z});
     ctx.require(hung.size() == 1, "the painting hangs");
     auto*    painting  = static_cast<HangingActor*>(hung.front());
+#if GF_LL_VERSION < 2660
     BlockPos placement = blockentities::paintingPlacement(covered, Orientation::South);
+#endif
     ctx.check(painting->hasTag("gf_structure_painting"), "the kit's painting is marked for Java's survival rules");
     struct Case {
         char const* name;
@@ -1554,13 +1557,15 @@ GF_REGISTER_SELFTEST("structure.painting_rules", [](Context& ctx) -> ll::coro::C
                 item = ll::service::getLevel()->getSpawner().spawnItem(*source, *stack, nullptr,
                                                                       Vec3{covered.x + 0.5f, covered.y + 0.3f, covered.z + 0.05f}, 0);
         auto  java  = blockentities::javaSurvives(*painting);
+#if GF_LL_VERSION < 2660
         bool  kept  = painting->wouldSurvive(*source);
         bool  own   = painting->_wouldSurvive(*source, placement, false);
         bool  place = painting->_wouldSurvive(*source, placement, true);
         ctx.info(std::string(c.name) + ": Java " + (java && *java ? "keeps" : "drops") + " the painting, the game's own rule " + (own ? "keeps" : "drops") +
                  " it and " + (place ? "would" : "would not") + " let it be placed");
-        ctx.check(java && *java == c.java, std::string(c.name) + ": HangingEntity#survives is " + (c.java ? "true" : "false"));
         ctx.check(kept == c.java, std::string(c.name) + ": the game's survival check of the kit's painting follows Java");
+#endif
+        ctx.check(java && *java == c.java, std::string(c.name) + ": HangingEntity#survives is " + (c.java ? "true" : "false"));
         if (item) item->despawn();
         (void)game::setBlock(*source, covered, blocks::air());
     }

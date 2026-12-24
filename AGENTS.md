@@ -3,10 +3,10 @@
 GloamingForest brings the Gloaming Forest to Minecraft: Bedrock Edition as a LeviLamina native mod. Its
 behaviour reference is the upstream Java source pinned in NOTICE (version 4.8, branch `1.21.1`, commit
 `9e40a75721c716b2fdf80c16d1058fe718825e9f`, MC 1.21.1), read through the upstream view
-(`tools/upstream/fetch.ps1`), which presents it under this project's names. It targets MC **1.26.51** / LeviLamina **26.51.7**,
+(`tools/upstream/fetch.ps1`), which presents it under this project's names. It targets MC **1.26.60** / LeviLamina **26.60.14** by default and MC **1.26.51** / LeviLamina **26.51.7** optionally,
 builds with xmake + clang-cl on Windows x64, and runs on **both** the dedicated server (BDS) and the
 client (local worlds through LeviLauncher): one code base, two builds (`--target_type=server|client`)
-per LeviLamina line (`--levilamina`, default 26.51.7; `GF_LL_VERSION` is 2651 for 26.51 in source guards).
+per LeviLamina line (`--levilamina`, default 26.60.14; `GF_LL_VERSION` is 2660 for 26.60 and 2651 for 26.51 in source guards).
 
 The bar: with the client mod installed, every feature, interaction and screen matches upstream. Vanilla
 Bedrock clients joining a BDS are best effort (fallbacks: forms, DDUI, lore, carriers, vanilla
@@ -84,8 +84,7 @@ attribution to code, commits or PRs.
 
 Output: `bin/<target_type>/GloamingForest/` with `GloamingForest.dll`, `manifest.json`, `lang/`,
 `data/`, `structures/`, `behavior_packs/GloamingForest_BP` (+ `_Test_BP`) and
-`resource_packs/GloamingForest_RP` (+ `_Test_RP`). Copy it to `plugins/` (BDS) or `mods/`
-(LeviLauncher client).
+`resource_packs/GloamingForest_RP` (+ `_Test_RP`). Copy it to `mods/` on both sides, except `plugins/` on 26.51 BDS.
 
 ## Rules (R1-R25)
 
@@ -265,8 +264,8 @@ pwsh -NoProfile -File tools/e2e/client/run-all.ps1 [-RemoteVanilla]   # every cl
 - Builds and e2e runs go only through `tools/build.ps1` and `tools/e2e/*/run.ps1` (R23): they take
   slots of `tools/lib/Throttle.psm1` (build 3 with a 10 GB free-memory gate, bds 5, client 2). Exit
   code 2 means **NOT RUN** (no slot in time): retry, never count it as a pass.
-- Every supported LeviLamina line is a lip variant (`26_51` in `lip.toml`; `""` is the newest line)
-  with its own package lock `locks/<variant>.lock` holding the entries of both target types. `tools/build.ps1 -LeviLamina <version>` (default 26.51.7) copies it over the uncommitted
+- Every supported LeviLamina line is a lip variant (`26_60` and `26_51` in `lip.toml`; `""` is the newest line)
+  with its own package lock `locks/<variant>.lock` holding the entries of both target types. `tools/build.ps1 -LeviLamina <version>` (default 26.60.14) copies it over the uncommitted
   `xmake-requires.lock` and keeps it as committed (xmake would rewrite it per configure).
   `-UpdateLock` (with `-Target all`) re-resolves both into `locks/<variant>.lock`. A build runs in a kill-on-exit job: killing `tools/build.ps1` also stops its xmake and
   clang-cl processes, so a released slot never leaves compiles running.
@@ -279,7 +278,7 @@ pwsh -NoProfile -File tools/e2e/client/run-all.ps1 [-RemoteVanilla]   # every cl
 - Log contract: `GloamingForest enabled` on enable; `GloamingForest world ready` when a world is
   available.
 - clang-cl must be on PATH (`C:\Program Files\LLVM\bin`). LeviLamina headers:
-  `%LOCALAPPDATA%\.xmake\packages\l\levilamina\26.51.7\<hash>\include\{ll,mc}` (one hash per target type).
+  `%LOCALAPPDATA%\.xmake\packages\l\levilamina\<version>\<hash>\include\{ll,mc}` (one hash per target type).
 
 ## Bedrock / LeviLamina rules (learned the hard way)
 

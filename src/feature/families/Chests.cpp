@@ -555,6 +555,16 @@ ia::Result useChest(ia::UseOnContext const& c) {
 
 // The game's block actor chunk listener hears every chunk that loads (BlockActor::onChunkLoaded of
 // its block actors, ticking or not): the server's are noted for settleLoadedChunks.
+#if GF_LL_VERSION >= 2660
+// The listener thunk is gone; note the chunk once on the transition to Loaded instead.
+LL_TYPE_INSTANCE_HOOK(
+    FamiliesChunkLoadedHook, ll::memory::HookPriority::Normal, LevelChunk, &LevelChunk::tryChangeState,
+    bool, ChunkState from, ChunkState to
+) {
+    bool changed = origin(from, to);
+    if (!changed || to != ChunkState::Loaded) return changed;
+    LevelChunk& lc = *this;
+#else
 LL_TYPE_INSTANCE_HOOK(
     FamiliesChunkLoadedHook,
     ll::memory::HookPriority::Normal,
@@ -565,15 +575,20 @@ LL_TYPE_INSTANCE_HOOK(
     LevelChunk&  lc
 ) {
     origin(source, lc);
+#endif
     try {
         ILevel& level = lc.mLevel;
-        if (level.isClientSide()) return;
-        Dimension&     dimension = lc.mDimension;
-        ChunkPos const cp        = lc.mPosition;
-        gf::feature::families::detail::chunkLoaded(static_cast<int>(dimension.getDimensionId()), cp.x, cp.z);
+        if (!level.isClientSide()) {
+            Dimension&     dimension = lc.mDimension;
+            ChunkPos const cp        = lc.mPosition;
+            gf::feature::families::detail::chunkLoaded(static_cast<int>(dimension.getDimensionId()), cp.x, cp.z);
+        }
     } catch (...) {
         // (a chunk not noted is settled by its first tick or a neighbour's)
     }
+#if GF_LL_VERSION >= 2660
+    return changed;
+#endif
 }
 
 namespace gf::feature::families {

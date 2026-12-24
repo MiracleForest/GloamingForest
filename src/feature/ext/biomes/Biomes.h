@@ -41,8 +41,20 @@ struct DensityData {
 #ifdef GF_CLIENT
 
 #include "feature/ext/ui/Client.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/deps/core/math/Color.h"
+#include "mc/world/level/block/TintMethod.h"
+class Block;
+class BiomeTintCache;
+#endif
 
 namespace gf::biomes::ext {
+
+#if GF_LL_VERSION >= 2660
+// New client: the common mesh resolver owns the block source and the chunk origin.
+mce::Color resolveTint(Block const&, BlockSource&, BlockPos const&, BiomeTintCache const*, TintMethod, mce::Color);
+bool plantMaterial(std::string const& texture);
+#endif
 
 /// upstream's grass colour at `pos` (0xRRGGBB): Java's blend over the configured radius of each column's
 /// upstream biome colour (modifiers, position-dependent colours, JSON colours, colour map); the game's

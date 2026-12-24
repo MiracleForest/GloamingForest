@@ -1,6 +1,8 @@
 # Adapted from LiteLDev/Levitate v0.1.0 (tools/e2e/common/common.ps1), LGPL-3.0-or-later.
 # Helpers shared by the server and client e2e harnesses. Dot-source it.
 
+$script:LLVersion = if ($env:GF_E2E_LL_VERSION) { $env:GF_E2E_LL_VERSION } else { '26.60.14' }
+if ($script:LLVersion -notin '26.60.14', '26.51.7') { throw "Unsupported GF_E2E_LL_VERSION: $script:LLVersion" }
 $script:E2ERoot  = (Resolve-Path "$PSScriptRoot/..").Path
 $script:RepoRoot = (Resolve-Path "$PSScriptRoot/../../..").Path
 
@@ -221,7 +223,7 @@ function Invoke-ModBuild([ValidateSet('server', 'client')] [string]$Target) {
     $build = Join-Path $script:RepoRoot 'tools/build.ps1'
     if (-not (Test-Path $build)) { throw "tools/build.ps1 not found; build the mod manually" }
     Write-Step "building ($Target)"
-    & pwsh -NoProfile -File $build -Target $Target
+    & pwsh -NoProfile -File $build -Target $Target -LeviLamina $script:LLVersion
     if ($LASTEXITCODE -ne 0) { throw "build failed (exit $LASTEXITCODE)" }
 }
 

@@ -69,8 +69,10 @@ std::optional<bool> modernFormat(std::string_view format) {
 } // namespace
 
 GF_REGISTER_SELFTEST("import.s7_probe", [](gf::selftest::Context& ctx) {
+#if GF_LL_VERSION < 2660
     // the component the 1.26.20+ block schema keeps tags in (SharedTypes::v1_26_20::BlockDefinition::Tags)
     ctx.info("block schema v1_26_20 tags component: '" + std::string(SharedTypes::v1_26_20::BlockDefinition::Tags::NameId()) + "'");
+#endif
     // the probe list the prelaunch wrote with the pack
     auto          list = gf::Mod::getInstance().getSelf().getModDir() / "behavior_packs" / "GloamingForest_S7_BP" / "probes.json";
     std::ifstream in(list);

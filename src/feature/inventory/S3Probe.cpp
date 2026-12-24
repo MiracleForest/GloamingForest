@@ -80,6 +80,7 @@ void forceInto(std::vector<bool>& flags) {
 
 } // namespace gf::inventory::s3
 
+#if GF_LL_VERSION < 2660
 // The level data's experiments are read from level.dat (an existing world): force the spike's
 // flags in right after (the "level-data flag" route).
 LL_TYPE_INSTANCE_HOOK(
@@ -138,6 +139,8 @@ LL_STATIC_HOOK(
     gf::log().info("S3: {}", gf::inventory::s3::describeComponent(map, "minecraft:geometry", false));
 }
 
+#endif
+
 namespace gf::inventory::s3 {
 
 namespace {
@@ -179,20 +182,29 @@ public:
     // hooked or logged.
     void load() {
         if (!probeEnabled() && forcedExperiments().empty() && !env("GF_S3_UNLOCK")) return;
+#if GF_LL_VERSION >= 2660
+        if (env("GF_S3_UNLOCK") || !forcedExperiments().empty())
+            gf::log().warn("S3: 26.60 does not expose experiment overrides; probing the world's actual settings");
+#else
         S3ComponentRegistryHook::hook();
         mRegistryHooked = true;
+#endif
         // the spike's probe block with a data-driven block actor is a 27-slot container
         if (probeEnabled()) declare({.block = "gf_s3:entity", .rows = 3, .slots = 27, .title = "container.chest", .skin = ""});
+#if GF_LL_VERSION < 2660
         if (!forcedExperiments().empty()) {
             S3ExperimentsTagHook::hook();
             mHooked = true;
         }
+#endif
     }
     void install() {}
     void uninstall() {
+#if GF_LL_VERSION < 2660
         if (mRegistryHooked) S3ComponentRegistryHook::unhook();
         if (mHooked) S3ExperimentsTagHook::unhook();
         mHooked = mRegistryHooked = false;
+#endif
     }
 
 private:
@@ -217,8 +229,12 @@ GF_REGISTER_MODULE_ORDERED(gf::inventory::s3::S3ProbeModule, gf::ModuleOrder::Co
 GF_REGISTER_SELFTEST("combat.s3_probe", [](gf::selftest::Context& ctx) -> ll::coro::CoroTask<> {
     using namespace gf::inventory::s3;
     ctx.info(
+#if GF_LL_VERSION >= 2660
+        std::string("components: minecraft:container, minecraft:block_entity; experiments ") + experimentsText()
+#else
         std::string("component names: container='") + BlockContainerDescription::NameID() + "' block_entity='"
         + BlockBlockEntityDescription::NameID() + "', experiments " + experimentsText()
+#endif
     );
     int dx = 6090;
     for (char const* id : {"gf_s3:container", "gf_s3:entity_container", "gf_s3:entity"}) {

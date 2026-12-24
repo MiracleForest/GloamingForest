@@ -224,6 +224,7 @@ LL_TYPE_INSTANCE_HOOK(
     origin(packet);
 }
 
+#if GF_LL_VERSION < 2660
 // the broadcast to every client but one (the game's sounds a player makes itself: the others hear them)
 LL_TYPE_INSTANCE_HOOK(
     FamiliesSoundBroadcastExceptHook,
@@ -239,6 +240,7 @@ LL_TYPE_INSTANCE_HOOK(
     inspect(scope, packet, [&exceptId, exceptSub](Receiver const& w) { return w.set && !w.is(exceptId, exceptSub); });
     origin(exceptId, exceptSub, packet);
 }
+#endif
 
 namespace {
 
@@ -265,7 +267,9 @@ public:
             FamiliesSoundToNetIdHook::hook();
             FamiliesSoundToClientsHook::hook();
             FamiliesSoundBroadcastHook::hook();
+#if GF_LL_VERSION < 2660
             FamiliesSoundBroadcastExceptHook::hook();
+#endif
         }
         clear();
     }
@@ -275,7 +279,9 @@ public:
             FamiliesSoundToNetIdHook::unhook();
             FamiliesSoundToClientsHook::unhook();
             FamiliesSoundBroadcastHook::unhook();
+#if GF_LL_VERSION < 2660
             FamiliesSoundBroadcastExceptHook::unhook();
+#endif
             std::lock_guard lock(soundLog().mutex);
             soundLog().watched = Receiver{};
         }

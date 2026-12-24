@@ -18,6 +18,7 @@
 #include "mc/world/PlayerUIContainer.h"
 #include "mc/world/inventory/network/ItemStackNetIdVariant.h"
 #include "mc/world/inventory/network/crafting/CraftHandlerGrindstone.h"
+#include "feature/ext/tgear/CraftHooks.h"
 #include "mc/world/actor/Mob.h"
 #include "mc/world/level/Level.h"
 #include "mc/world/actor/player/Inventory.h"
@@ -763,14 +764,25 @@ GF_REGISTER_SELFTEST("tgear.grindstone_anvil", [](Context& ctx) {
     ctx.require(out.has_value() && !items::isEmpty(*out), "a piece with modifiers gives a result");
     ctx.check(tg::insertableModifiers(*out).empty() && !tg::hasContainer(*out), "the result has no insertable modifier and no storage");
     ctx.check(items::idOf(*out) == tg::ids::kWings, "the result is the same piece");
-    // through the game's own grindstone result (the ext/tgear hook)
+#if GF_LL_VERSION >= 2660
+    // The 26.60 hook applies the registered result to the validated craft request.
+    auto registered = gf::ext::tgear::grindResult(wings, ItemStack::EMPTY_ITEM());
+    ctx.check(registered && items::idOf(*registered) == tg::ids::kWings && tg::insertableModifiers(*registered).empty(),
+              "the registered grindstone listener strips the piece");
+#else
     auto game = CraftHandlerGrindstone::getResultItem(wings, ItemStack::EMPTY_ITEM());
     ctx.check(items::idOf(game.first) == tg::ids::kWings && tg::insertableModifiers(game.first).empty(), "the grindstone's own result is the stripped piece");
+#endif
     // refused: two pieces, or a piece without modifiers
     auto plain = make(tg::ids::kVest);
     ctx.check(items::isEmpty(*tg::grindstoneResult(plain, ItemStack::EMPTY_ITEM())), "a piece without modifiers is refused");
     ctx.check(items::isEmpty(*tg::grindstoneResult(wings, plain)), "two pieces are refused");
+#if GF_LL_VERSION >= 2660
+    auto refused = gf::ext::tgear::grindResult(wings, plain);
+    ctx.check(refused && items::isEmpty(*refused), "the grindstone listener refuses two pieces");
+#else
     ctx.check(items::isEmpty(CraftHandlerGrindstone::getResultItem(wings, plain).first), "the grindstone's own result refuses two pieces");
+#endif
     ctx.check(!tg::grindstoneResult(make("minecraft:iron_sword"), ItemStack::EMPTY_ITEM()).has_value(), "other items keep the game's result");
     // extractItemsFromSwapHotbarModifier: the stored stacks come back on take
     auto back = tg::grindstoneReturns(wings, ItemStack::EMPTY_ITEM());

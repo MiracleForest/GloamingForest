@@ -33,6 +33,12 @@
 #include "mc/world/level/dimension/Dimension.h"
 
 #include "client/Client.h"
+#if GF_LL_VERSION >= 2660
+#include "client/screen/base/Screen.h"
+#include "ll/api/event/EventBus.h"
+#include "ll/api/event/render/UIRenderEvent.h"
+#include "mc/client/gui/screens/ScreenView.h"
+#endif
 #include "core/Holiday.h"
 #include "core/atmosphere/Atmosphere.h"
 #include "feature/dimension/World.h"
@@ -88,6 +94,7 @@ LL_TYPE_INSTANCE_HOOK(
     origin(renderContext, client, owner, pass);
 }
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     BirthdaySplashHook,
     ll::memory::HookPriority::Normal,
@@ -111,18 +118,39 @@ LL_TYPE_INSTANCE_HOOK(
     }
 }
 
+#endif
 } // namespace atmosphere_hooks
 
 namespace gf::feature::ext::atmosphere {
 namespace {
 class ClientHooksModule {
+#if GF_LL_VERSION >= 2660
+    ll::event::ListenerPtr title;
+#endif
 public:
     void install() {
         atmosphere_hooks::KillVignetteHook::hook();
+#if GF_LL_VERSION >= 2660
+        // The splash renderer is private. Show the birthday in the title UI pass.
+        title = ll::event::EventBus::getInstance().emplaceListener<ll::event::AfterUIRenderEvent>([](auto& ev) {
+            if (ev.screenView().getScreenName() != "start_screen") return;
+            auto splash = birthdaySplash();
+            if (splash.empty()) return;
+            ::gf::client::screen::Canvas canvas(ev.uiRenderContext());
+            canvas.text(6.f, 6.f, splash, 0xFFFFFF55u);
+            if (!gSplashLogged.exchange(true)) gf::log().info("atmosphere: title splash '{}'", splash);
+        });
+#else
         atmosphere_hooks::BirthdaySplashHook::hook();
+#endif
     }
     void uninstall() {
+#if GF_LL_VERSION >= 2660
+        ll::event::EventBus::getInstance().removeListener(title);
+        title.reset();
+#else
         atmosphere_hooks::BirthdaySplashHook::unhook();
+#endif
         atmosphere_hooks::KillVignetteHook::unhook();
     }
 };

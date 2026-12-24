@@ -40,6 +40,7 @@ param(
     [switch]$List                      # print the planned runs and exit
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../common/common.ps1"
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
 $runPs1 = Join-Path $PSScriptRoot 'run.ps1'
 $outRoot = Join-Path $PSScriptRoot 'out'
@@ -77,7 +78,7 @@ Write-Host "[run-all] logs and summary: $runDir"
 
 if ($Build) {
     $target = if ($Mode | Where-Object { $_ -ne 'local' }) { 'all' } else { 'client' }
-    & pwsh -NoProfile -File (Join-Path $root 'tools/build.ps1') -Target $target
+    & pwsh -NoProfile -File (Join-Path $root 'tools/build.ps1') -Target $target -LeviLamina $script:LLVersion
     if ($LASTEXITCODE -eq 2) { Write-Host '[run-all] NOT RUN: no build slot in time' -ForegroundColor Yellow; exit 2 }
     if ($LASTEXITCODE) { Write-Host '[run-all] build failed' -ForegroundColor Red; exit 1 }
 }

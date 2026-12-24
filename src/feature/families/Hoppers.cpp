@@ -415,6 +415,7 @@ LL_TYPE_INSTANCE_HOOK(
     return familiesContainerAt(region, pos);
 }
 
+#if GF_LL_VERSION < 2660
 // Every container at a position (the block's, then entities'): the block's when the lookup above
 // did not run inside it.
 LL_TYPE_INSTANCE_HOOK(
@@ -445,6 +446,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
     return out;
 }
+#endif
 
 // A dropper looks for the container in front of it (Java DropperBlock#dispenseFrom:
 // HopperBlockEntity.getContainerAt).
@@ -464,13 +466,17 @@ namespace gf::feature::families {
 
 void installHoppers() {
     FamiliesHopperContainerInBlockHook::hook();
+#if GF_LL_VERSION < 2660
     FamiliesHopperContainersAtHook::hook();
+#endif
     FamiliesDropperContainerHook::hook();
 }
 
 void uninstallHoppers() {
     FamiliesDropperContainerHook::unhook();
+#if GF_LL_VERSION < 2660
     FamiliesHopperContainersAtHook::unhook();
+#endif
     FamiliesHopperContainerInBlockHook::unhook();
     detail::clearHopperViews();
 }

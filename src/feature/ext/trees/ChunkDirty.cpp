@@ -19,7 +19,12 @@ void markBiomesUnsaved(LevelChunk& chunk) {
 
 bool biomesUnsaved(LevelChunk const& chunk) {
     auto const& counter = chunk.mFullChunkDirtyTicksCounters[static_cast<int>(LevelChunkDataField::BiomeState)].get();
-    return counter.totalTime >= 0 && counter.lastChange == counter.totalTime && chunk.nonActorDataNeedsSaving(0, 0);
+    if (counter.totalTime < 0 || counter.lastChange != counter.totalTime) return false;
+#if GF_LL_VERSION >= 2660
+    return chunk.mSaveNonActorDataIfDirty;
+#else
+    return chunk.nonActorDataNeedsSaving(0, 0);
+#endif
 }
 
 } // namespace gf::feature::ext::trees

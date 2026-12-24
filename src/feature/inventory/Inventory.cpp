@@ -102,6 +102,11 @@
 #include "mc/world/level/block/BlockType.h"
 #include "mc/world/level/block/actor/BlockActor.h"
 #include "mc/world/level/block/actor/DataDrivenBlockActor.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/world/level/block/actor/VanillaBlockActorFactory.h"
+#include "mc/world/level/chunk/LevelChunk.h"
+#include "mc/world/level/dimension/Dimension.h"
+#endif
 #include "mc/world/level/block/actor/component/ContainerBlockActorComponent.h"
 #include "mc/world/level/block/actor/component/IBlockActorComponent.h"
 #include "mc/world/phys/AABB.h"
@@ -121,6 +126,7 @@
 #include "feature/stats/Stats.h"
 #include "feature/ui/Ui.h"
 #include "game/Blocks.h"
+#include "game/Compat.h"
 #include "game/Items.h"
 #include "game/WorldDb.h"
 #include "mod/I18n.h"
@@ -1572,7 +1578,7 @@ int angerNearbyPiglins(Player& player, bool angerOnlyIfCanSee) {
         if (!piglin.getEntityContext().hasComponent<AngryComponent>() && !piglin.getStatusFlag(ActorFlags::Angry)) {
             VariantParameterList params{};
             params.mSelf = &piglin;
-            if (piglin.executeEvent("become_angry_event", params)) ++byEvent;
+            if (gf::game::compat::executeEvent(piglin, "become_angry_event", params)) ++byEvent;
         }
         ++n;
     }
@@ -1819,6 +1825,21 @@ class InventoryModule;
 
 } // namespace gf::inventory
 
+#if GF_LL_VERSION >= 2660
+// Attach the component at actor creation, before Bedrock loads GfItems from its tag.
+LL_STATIC_HOOK(
+    InventoryNativeContainerHook, ll::memory::HookPriority::Normal, &VanillaBlockActorFactory::createBlockActor,
+    std::shared_ptr<BlockActor>, BlockPos const& pos, BlockType const& block
+) {
+    auto actor = origin(pos, block);
+    if (actor && actor->getType() == BlockActorType::DataDriven && !actor->mContainer) {
+        int slots = gf::inventory::slotsOf(block.getTypeName());
+        if (slots > 0)
+            actor->mContainer.reset(reinterpret_cast<ContainerBlockActorComponent*>(new gf::inventory::GfContainerComponent(slots)));
+    }
+    return actor;
+}
+#else
 LL_STATIC_HOOK(
     InventoryNativeContainerHook,
     ll::memory::HookPriority::Normal,
@@ -1833,10 +1854,24 @@ LL_STATIC_HOOK(
     auto* comp = new gf::inventory::GfContainerComponent(slots);
     return std::unique_ptr<ContainerBlockActorComponent>(reinterpret_cast<ContainerBlockActorComponent*>(comp));
 }
+#endif
 
 // A native container's block is removed: its slots drop (Java's Containers#dropContents). An open
 // proxy ends first without touching the slots (it only mirrors them); the slots are emptied before
 // the game's own removal runs, so nothing can drop twice.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    InventoryNativeRemovedHook, ll::memory::HookPriority::Normal, LevelChunk, &LevelChunk::removeBlockEntity,
+    std::shared_ptr<BlockActor>, BlockPos const& pos
+) {
+    auto removed = origin(pos);
+    ILevel& level = mLevel;
+    if (!removed || level.isClientSide() || mReadOnly || mLoadState->load() != ChunkState::Loaded) return removed;
+    auto* c = gf::inventory::gfContainer(removed.get());
+    if (!c) return removed;
+    Dimension& dimension = mDimension;
+    auto& region = dimension.getBlockSourceFromMainChunkSource();
+#else
 LL_TYPE_INSTANCE_HOOK(
     InventoryNativeRemovedHook,
     ll::memory::HookPriority::Normal,
@@ -1847,14 +1882,20 @@ LL_TYPE_INSTANCE_HOOK(
 ) {
     auto* c = gf::inventory::gfContainer(this);
     if (!c || region.getLevel().isClientSide()) return origin(region);
+#endif
     if (c->where && gf::inventory::proxyOpen(*c->where)) gf::inventory::proxyEnd(*c->where);
     std::vector<ItemStack> stuff;
     for (auto& s : c->mItems) {
         if (!gf::game::items::isEmpty(s)) stuff.push_back(s);
         s = ItemStack{};
     }
+#if GF_LL_VERSION >= 2660
+    gf::inventory::spawnAll(region, removed->getPosition(), stuff);
+    return removed;
+#else
     origin(region);
     gf::inventory::spawnAll(region, getPosition(), stuff);
+#endif
 }
 
 namespace gf::inventory {

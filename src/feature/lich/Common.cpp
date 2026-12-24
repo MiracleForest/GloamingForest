@@ -1,6 +1,7 @@
 // GloamingForest - The Gloaming Forest for Minecraft: Bedrock Edition.
 // U21 (lich): helpers of the Lich unit (see Common.h).
 
+#include "game/Compat.h"
 #include "feature/lich/Common.h"
 
 #include <atomic>
@@ -90,11 +91,11 @@ Actor* lastHurtBy(Mob& mob) {
 
 void setLastHurtBy(Mob& mob, Actor* by) {
     if (!by) {
-        mob.setLastHurtByMob(nullptr);
+        gf::game::compat::setLastHurtByMob(mob, nullptr);
         return;
     }
     if (by->isPlayer()) mob.setLastHurtByPlayer(static_cast<Player*>(by));
-    else if (auto* m = asMob(*by)) mob.setLastHurtByMob(m);
+    else if (auto* m = asMob(*by)) gf::game::compat::setLastHurtByMob(mob, m);
 }
 
 namespace {
@@ -245,7 +246,14 @@ bool navigationDone(Mob& mob) {
 void lookAt(Mob& mob, Actor& target, float yMax, float xMax) {
     auto look = mob.getEntityContext().tryGetComponent<LookControlComponent>();
     if (!look) return;
+#if GF_LL_VERSION >= 2660
+    look->mWantedPosition    = target.getEyePos();
+    look->mHasWantedPosition = true;
+    look->mYMax              = yMax;
+    look->mXMax              = xMax;
+#else
     look->setLookAtPosition(&target, yMax, xMax);
+#endif
 }
 
 void lookAt(Mob& mob, Vec3 const& pos, float yMax, float xMax) {

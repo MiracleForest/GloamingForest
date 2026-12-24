@@ -56,6 +56,8 @@
 #include "mc/world/level/block/actor/BannerPattern.h"
 
 #include "feature/building/Building.h"
+#include "mc/deps/nbt/CompoundTag.h"
+#include "mc/deps/nbt/ListTag.h"
 #include "game/Blocks.h"
 #include "game/Items.h"
 #include "mod/Log.h"
@@ -67,6 +69,48 @@ using gf::selftest::Context;
 namespace b = gf::feature::building;
 using Facing = ScriptModuleMinecraft::ScriptFacing;
 
+#if GF_LL_VERSION >= 2660
+// The 26.60 client uses the held pattern directly on a loom. Drive that same
+// interaction with real inventory slots, including a repeated click and a refusal.
+GF_REGISTER_SELFTEST("building.loom_request", [](Context& ctx) -> ll::coro::CoroTask<> {
+    auto p = ctx.testPos(575, 1);
+    ctx.require(co_await ctx.ensureLoaded(p), "test area loaded");
+    ctx.require(ctx.setBlock(p, "minecraft:loom"), "a loom");
+    auto pos = gf::game::blockPos(p);
+    auto& sp = static_cast<SimulatedPlayer&>(ctx.player());
+    sp.teleport(Vec3{pos.x + .5f, float(pos.y), pos.z + 2.5f}, sp.getDimensionId());
+    auto& inv = sp.getInventory();
+    inv.removeAllItems();
+    auto banner = gf::game::items::make("minecraft:banner", 2, 15);
+    auto dye = gf::game::items::make("minecraft:red_dye", 2);
+    auto pattern = gf::game::items::make("gloamingforest:naga_banner_pattern");
+    ctx.require(banner && dye && pattern, "loom ingredients");
+    sp.simulateSetItem(*pattern, true, 0);
+    inv.setItem(1, *banner);
+    auto click = [&](bool first) {
+        auto& hand = const_cast<ItemStack&>(sp.getSelectedItem());
+        sp.mGameMode->useItemOn(hand, pos, static_cast<uchar>(Facing::South),
+                                Vec3{pos.x + .5f, pos.y + .5f, pos.z + 1.f}, HandSlot::Mainhand, nullptr, first);
+    };
+    click(true);
+    ctx.check(inv.getItem(1).mCount == 2, "no dye: no banner consumed");
+    inv.setItem(2, *dye);
+    click(true);
+    click(false);
+    ctx.check(inv.getItem(1).mCount == 1 && inv.getItem(2).mCount == 1, "one banner and one dye used");
+    ctx.check(gf::game::items::idOf(inv.getItem(0)) == "gloamingforest:naga_banner_pattern", "pattern retained");
+    auto const& result = inv.getItem(3);
+    ctx.require(result.mCount == 1 && result.mUserData && result.mUserData->contains("Patterns"), "one result");
+    auto const& layers = (*result.mUserData)["Patterns"].get<ListTag>();
+    ctx.require(layers.size() == 1 && layers.front().hold<CompoundTag>(), "one layer");
+    auto const& layer = static_cast<CompoundTag const&>(*layers.front());
+    ctx.check(layer.toSnbt().find("gf_naga") != std::string::npos && static_cast<int>(layer["Color"]) == 1,
+              "the held pattern in red, not another boss");
+    ctx.check(!b::loomResult(result, "gf_invalid", 1), "reject unknown pattern ids");
+    inv.removeAllItems();
+    ctx.cleanupBlock(p);
+});
+#else
 /// The bytes of an ItemStackRequestPacket as the game reads them (its default serialization mode,
 /// the cereal schema of ItemStackRequestCereal::RequestData; the game's own writer gives the same
 /// layout): per request the id (varint), the actions (varint count; each its variant index and its
@@ -428,5 +472,6 @@ GF_REGISTER_SELFTEST("building.loom_request", [](Context& ctx) -> ll::coro::Coro
     ctx.cleanupBlock(loomPos);
     ctx.cleanupBlock(p);
 });
+#endif
 
 } // namespace

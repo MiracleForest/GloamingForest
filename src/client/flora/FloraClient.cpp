@@ -32,6 +32,7 @@
 //   the block event of a wobble), kept for the jars the client draws.
 #ifdef GF_CLIENT
 
+#include "game/Compat.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -322,7 +323,7 @@ void animateTick(LocalPlayer& player, BlockSource const& region, BlockPos const&
     } else if (id == "gloamingforest:fallen_leaves") {
         if (nextInt(50) != 0) return;
         float dist = 10.0f;
-        if (!const_cast<BlockSource&>(region).canSeeSkyFromBelowWater(p)) {
+        if (!gf::game::compat::canSeeSkyFromBelowWater(const_cast<BlockSource&>(region), p)) {
             for (int y = 0; y <= 10; ++y) {
                 BlockPos u{p.x, p.y + y, p.z};
                 if (u.y >= region.getMaxHeight()) break;

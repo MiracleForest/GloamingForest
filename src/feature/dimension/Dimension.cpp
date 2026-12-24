@@ -36,7 +36,15 @@
 #include "ll/api/memory/Hook.h"
 #include "ll/api/service/Bedrock.h"
 
+#if GF_LL_VERSION >= 2660
+#include "mc/world/level/IDimensionFactory.h"
+#include "mc/world/level/dimension/CustomDimension.h"
+#include "mc/world/level/dimension/DerivedDimensionArguments.h"
+#include "mc/world/level/levelgen/WorldGenerator.h"
+#include "feature/ext/worldgen/Generation.h"
+#else
 #include "mc/scripting/modules/minecraft/dimension/ScriptCustomDimensionRegistry.h"
+#endif
 #include "mc/world/actor/Mob.h"
 #include "mc/world/actor/ai/goal/TakeBlockGoal.h"
 #include "mc/world/actor/ai/village/Village.h"
@@ -204,6 +212,7 @@ void logRegistration(char const* when) {
 
 } // namespace
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     GloamingCustomDimensionReadyHook,
     ll::memory::HookPriority::Normal,
@@ -221,6 +230,8 @@ LL_TYPE_INSTANCE_HOOK(
     );
 }
 
+#endif
+
 LL_TYPE_INSTANCE_HOOK(
     GloamingRegisterWithFactoryHook,
     ll::memory::HookPriority::Normal,
@@ -231,7 +242,26 @@ LL_TYPE_INSTANCE_HOOK(
     DimensionType    type
 ) {
     origin(name, type);
-    if (name == world::kDimensionId) log().info("dimension: {} registered with the dimension factory as {}", name, static_cast<int>(type));
+    if (name != world::kDimensionId) return;
+    log().info("dimension: {} registered with the dimension factory as {}", name, static_cast<int>(type));
+#if GF_LL_VERSION >= 2660
+    // Bedrock registers the BP's CustomDimension here. Keep its constructor (including the
+    // world's id, height and client extensions) and supply our generator before initializeDimension.
+    auto& factories = (*mDimensionFactory)->getDimensionOwnerPtrFactory().mFactoryMap;
+    auto  it        = factories.find(std::string(name));
+    if (it == factories.end() || !it->second) {
+        log().error("dimension: no factory for {}", name);
+        return;
+    }
+    it->second = [create = it->second](DerivedDimensionArguments&& args) {
+        auto dim = create(std::move(args));
+        if (dim && isGloamingDimension(*dim)) {
+            auto& custom = static_cast<CustomDimension&>(*dim);
+            custom.mGeneratorCreator.get() = gf::worldgen::ext::createGenerator;
+        }
+        return dim;
+    };
+#endif
 }
 
 // ---- fixed time ----------------------------------------------------------------------------------------------
@@ -267,6 +297,13 @@ LL_TYPE_INSTANCE_HOOK(GloamingTakeBlockGoalHook, ll::memory::HookPriority::Norma
 
 /// dimension_type has_raids false (Raids#createOrExtendRaid returns null when the dimension type has
 /// no raids): a village in the Gloaming Forest never starts a raid.
+#if GF_LL_VERSION >= 2660
+// 26.60 exposes the village tick, not triggerRaid. Stop the raid before its first group can spawn.
+LL_TYPE_INSTANCE_HOOK(GloamingRaidHook, ll::memory::HookPriority::Normal, Village, &Village::tick, void, Tick tick, BlockSource& region) {
+    if (mRaid && isGloamingDimension(mDimension)) mRaid->mCurrentRaidState = Raid::RaidState::Stopped;
+    origin(tick, region);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(GloamingRaidHook, ll::memory::HookPriority::Normal, Village, &Village::triggerRaid, void) {
     Dimension& dimension = mDimension;
     if (isGloamingDimension(dimension)) {
@@ -276,6 +313,7 @@ LL_TYPE_INSTANCE_HOOK(GloamingRaidHook, ll::memory::HookPriority::Normal, Villag
     }
     origin();
 }
+#endif
 
 // ---- module --------------------------------------------------------------------------------------------------
 
@@ -284,7 +322,9 @@ public:
     /// Registration and time hooks go in before the level exists (BDS creates it before mods are
     /// enabled; the client creates one per local world).
     void load() {
+#if GF_LL_VERSION < 2660
         GloamingCustomDimensionReadyHook::hook();
+#endif
         GloamingRegisterWithFactoryHook::hook();
         GloamingTimeOfDayHook::hook();
         // before the world DB module installs: on BDS it reports the (already loaded) world as

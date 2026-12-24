@@ -4,6 +4,7 @@
 
 #ifdef GF_CLIENT
 
+#include "client/render/Quad.h"
 #include "client/families/SignBoard.h"
 
 #include <map>
@@ -115,8 +116,8 @@ bool blit(screen::Canvas& canvas, std::string const& texture, screen::Rect const
     Tessellator&   tess = sc.tessellator;
     tess.begin(Tessellator::DebugContextCallback{}, mce::PrimitiveMode::QuadList, 8, false);
     tess.color(1.f, 1.f, 1.f, 1.f);
-    tess.simpleQuad(Vec3{x0, y1, 0}, Vec2{u0, v1}, Vec3{x1, y1, 0}, Vec2{u1, v1}, Vec3{x1, y0, 0}, Vec2{u1, v0}, Vec3{x0, y0, 0}, Vec2{u0, v0});
-    tess.simpleQuad(Vec3{x0, y0, 0}, Vec2{u0, v0}, Vec3{x1, y0, 0}, Vec2{u1, v0}, Vec3{x1, y1, 0}, Vec2{u1, v1}, Vec3{x0, y1, 0}, Vec2{u0, v1});
+    gf::client::render::quad(tess,Vec3{x0, y1, 0}, Vec2{u0, v1}, Vec3{x1, y1, 0}, Vec2{u1, v1}, Vec3{x1, y0, 0}, Vec2{u1, v0}, Vec3{x0, y0, 0}, Vec2{u0, v0});
+    gf::client::render::quad(tess,Vec3{x0, y0, 0}, Vec2{u0, v0}, Vec3{x1, y0, 0}, Vec2{u1, v0}, Vec3{x1, y1, 0}, Vec2{u1, v1}, Vec3{x0, y1, 0}, Vec2{u0, v1});
     std::variant<std::monostate, mce::TexturePtr, mce::ClientTexture, mce::ServerTexture> tex{*t};
     MeshHelpers::renderMeshImmediately(sc, tess, *material, tex, OffscreenCaptureDescription{});
     return true;

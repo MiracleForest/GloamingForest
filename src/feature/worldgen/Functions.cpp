@@ -32,14 +32,13 @@
 #include <fstream>
 #include <sstream>
 
-#include "ll/api/memory/Hook.h"
+#include "game/ScriptEvents.h"
 #include "ll/api/service/Bedrock.h"
 
 #include "mc/deps/core/math/Vec2.h"
 #include "mc/deps/core/math/Vec3.h"
 #include "mc/server/commands/CommandOrigin.h"
 #include "mc/server/commands/CommandOutput.h"
-#include "mc/server/commands/ScriptEventCommand.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
 
@@ -148,24 +147,12 @@ std::filesystem::path functionsDir() {
 /// How often the scriptevent of dev_new_world was answered (selftests).
 int devNewWorldRuns() { return gDevNewWorldRuns.load(); }
 
-LL_TYPE_INSTANCE_HOOK(
-    DevFunctionScriptEventHook,
-    ll::memory::HookPriority::Normal,
-    ScriptEventCommand,
-    &ScriptEventCommand::$execute,
-    void,
-    CommandOrigin const& commandOrigin,
-    CommandOutput&       output
-) {
-    if (mMessageId.get() == kDevNewWorldEvent) {
-        try {
-            runDevNewWorld(commandOrigin, output);
-        } catch (std::exception const& e) {
-            gf::log().error("worldgen: dev_new_world failed: {}", e.what());
-        }
-        return;
+static void handleDevNewWorld(CommandOrigin const& commandOrigin, CommandOutput& output) {
+    try {
+        runDevNewWorld(commandOrigin, output);
+    } catch (std::exception const& e) {
+        gf::log().error("worldgen: dev_new_world failed: {}", e.what());
     }
-    origin(commandOrigin, output);
 }
 
 class FunctionsModule {
@@ -174,12 +161,12 @@ public:
     void install() {
         write();
         if (!mHooked) {
-            DevFunctionScriptEventHook::hook();
+            gf::game::onScriptEvent(kDevNewWorldEvent, handleDevNewWorld);
             mHooked = true;
         }
     }
     void uninstall() {
-        if (mHooked) DevFunctionScriptEventHook::unhook();
+        if (mHooked) gf::game::removeScriptEvent(kDevNewWorldEvent);
         mHooked = false;
     }
 

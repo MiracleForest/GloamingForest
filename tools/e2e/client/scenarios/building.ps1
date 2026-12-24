@@ -24,7 +24,10 @@ if ($script:Mode -eq 'local') {
 # upstream's banner patterns in the registry (the client mod: at install, after the game's own patterns):
 # remote-mod also compares the client's ids with the BDS host's (banners carry the nameID string,
 # but the loom screen and the renderer index the registry)
-if ($script:Mode -ne 'remote-vanilla') {
+$oldLoom = $script:LLVersion -eq '26.51.7'
+if (-not $oldLoom) {
+    Wait-LogLine 'building: 9 loom patterns available' 60 | Out-Null
+} elseif ($script:Mode -ne 'remote-vanilla') {
     $ids = Wait-LogLine '^(?!.*\[host\]).*building: banner pattern ids' 60
     if ($ids -notmatch 'gf_naga=\d+') { throw "the client mod did not register upstream's banner patterns: $ids" }
     Write-Step "building: client $($ids -replace '^.*banner pattern ids', 'banner pattern ids')"
@@ -164,6 +167,16 @@ Invoke-Chat '/give @s gloamingforest:naga_banner_pattern 1'
 Invoke-Teleport '/tp @s 40.5 -60 150.5 180 35'
 Start-Sleep -Seconds 2
 Save-Screenshot 'loom-before' | Out-Null
+if (-not $oldLoom) {
+    $mark = Get-LogMark
+    Focus-Game
+    Press-Key '3'
+    Click 0.5 0.5 -Relative -Right
+    Wait-LogLine 'building: loom applied gf_naga in colour 1' 45 -Since $mark | Out-Null
+    Press-Key '1'
+    Start-Sleep -Seconds 2
+    Save-Screenshot 'loom-result' | Out-Null
+} else {
 # building.loom_fill waits for the loom screen and puts the banner, the dye and upstream's pattern item
 # into the loom's slots: the screen then lists upstream's naga pattern (the client mod's registry)
 Invoke-Chat '/tag @s add gf_building_loom'
@@ -183,6 +196,7 @@ Close-Screen
 $done = Wait-LogLine 'SELFTEST DONE pass=\d+ fail=\d+' 60 -Since $mark
 if ($done -notmatch 'fail=0') { throw "building.loom_fill failed: $done" }
 Invoke-Chat '/tag @s remove gf_building_loom'
+}
 Invoke-Chat '/clear @s'
 
 # a shield with upstream's naga pattern in the off-hand, from the front (Bedrock draws shield patterns

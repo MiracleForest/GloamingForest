@@ -52,6 +52,7 @@ bool isPatternItem(std::string const& itemId) {
 
 } // namespace gf::building::ext
 
+#if GF_LL_VERSION < 2660
 namespace {
 
 namespace bx = gf::building::ext;
@@ -106,3 +107,4 @@ void uninstallPatternItems() {
 }
 
 } // namespace gf::building::ext
+#endif

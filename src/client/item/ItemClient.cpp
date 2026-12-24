@@ -29,6 +29,7 @@
 // (spike S5).
 #ifdef GF_CLIENT
 
+#include "client/render/Quad.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -169,8 +170,8 @@ bool blit(MinecraftUIRenderContext& ctx, std::string const& texture, float x, fl
     float          x1 = x + w, y1 = y + h;
     tess.begin(Tessellator::DebugContextCallback{}, mce::PrimitiveMode::QuadList, 8, false);
     tess.color(1.f, 1.f, 1.f, alpha);
-    tess.simpleQuad(Vec3{x, y1, 0}, Vec2{0, 1}, Vec3{x1, y1, 0}, Vec2{1, 1}, Vec3{x1, y, 0}, Vec2{1, 0}, Vec3{x, y, 0}, Vec2{0, 0});
-    tess.simpleQuad(Vec3{x, y, 0}, Vec2{0, 0}, Vec3{x1, y, 0}, Vec2{1, 0}, Vec3{x1, y1, 0}, Vec2{1, 1}, Vec3{x, y1, 0}, Vec2{0, 1});
+    gf::client::render::quad(tess,Vec3{x, y1, 0}, Vec2{0, 1}, Vec3{x1, y1, 0}, Vec2{1, 1}, Vec3{x1, y, 0}, Vec2{1, 0}, Vec3{x, y, 0}, Vec2{0, 0});
+    gf::client::render::quad(tess,Vec3{x, y, 0}, Vec2{0, 0}, Vec3{x1, y, 0}, Vec2{1, 0}, Vec3{x1, y1, 0}, Vec2{1, 1}, Vec3{x, y1, 0}, Vec2{0, 1});
     std::variant<std::monostate, mce::TexturePtr, mce::ClientTexture, mce::ServerTexture> tex{*t};
     MeshHelpers::renderMeshImmediately(sc, tess, *material, tex, OffscreenCaptureDescription{});
     return true;
@@ -527,6 +528,7 @@ LL_TYPE_INSTANCE_HOOK(
     }
 }
 
+#if GF_LL_VERSION < 2660
 // The name colour of an item with a rarity (upstream's GLOAMING: dark green). As Java's
 // ItemStack#getDisplayName / getTooltipLines, a custom name keeps the rarity's colour and is italic.
 LL_TYPE_INSTANCE_HOOK(
@@ -547,6 +549,7 @@ LL_TYPE_INSTANCE_HOOK(
         return prefix;
     }
 }
+#endif
 
 // Bedrock's own effect HUD: a custom effect's carrier is not shown (the custom effect's icon is,
 // in Java's place); the instance is swapped out for the draw only.
@@ -561,7 +564,8 @@ LL_TYPE_INSTANCE_HOOK(
     UIControl&                owner,
     int                       pass
 ) {
-    std::vector<std::pair<std::size_t, MobEffectInstance>> hidden;
+    // Mark the slot empty only during HUD rendering; the instance owns non-copyable data.
+    std::vector<std::pair<std::size_t, unsigned>> hidden;
     std::vector<MobEffectInstance>*                        list = nullptr;
     try {
         auto custom = ci::customNow();
@@ -570,8 +574,8 @@ LL_TYPE_INSTANCE_HOOK(
             for (std::size_t i = 0; i < list->size(); ++i) {
                 auto& inst = (*list)[i];
                 if (inst.mId == 0 || !ci::isCarrier(inst, custom)) continue;
-                hidden.emplace_back(i, inst);
-                inst = MobEffectInstance::NO_EFFECT();
+                hidden.emplace_back(i, inst.mId);
+                inst.mId = 0;
             }
         }
     } catch (...) {
@@ -579,7 +583,7 @@ LL_TYPE_INSTANCE_HOOK(
     origin(renderContext, client, owner, pass);
     if (list)
         for (auto& [i, inst] : hidden)
-            if (i < list->size()) (*list)[i] = inst;
+            if (i < list->size()) (*list)[i].mId = inst;
 }
 
 namespace gf::client::item {
@@ -640,12 +644,16 @@ public:
         load();
         ItemBarRenderHook::hook();
         ItemBarBatchHook::hook();
+#if GF_LL_VERSION < 2660
         ItemRarityPrefixHook::hook();
+#endif
         ItemEffectHudHook::hook();
     }
     void uninstall() {
         ItemEffectHudHook::unhook();
+#if GF_LL_VERSION < 2660
         ItemRarityPrefixHook::unhook();
+#endif
         ItemBarBatchHook::unhook();
         ItemBarRenderHook::unhook();
     }

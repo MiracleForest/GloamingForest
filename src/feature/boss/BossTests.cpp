@@ -480,9 +480,9 @@ GF_REGISTER_SELFTEST("entity.boss_portal", [](Context& ctx) -> ll::coro::CoroTas
     ballId          = fe::uidOf(*ball);
     bool ballEngine = ball->canChangeDimensionsUsingPortal();
     ge::ext::setCanUsePortal("minecraft:snowball", false);
-    ctx.check(!ball->canChangeDimensionsUsingPortal(), "a marked projectile type refuses portals too (ChainBlock, CubeOfAnnihilation)");
+    ctx.check(!ge::ext::canUsePortal(*ball), "a marked projectile type refuses portals too (ChainBlock, CubeOfAnnihilation)");
     ge::ext::setCanUsePortal("minecraft:snowball", true);
-    ctx.check(ball->canChangeDimensionsUsingPortal() == ballEngine, "and gets the engine's answer back");
+    ctx.check(ge::ext::canUsePortal(*ball) == ballEngine, "and gets the engine's answer back");
     ball->remove();
     ballId = 0;
     // F4's Gloaming portal: a boss standing in the lit portal (getPortalTransitionTime 0 for

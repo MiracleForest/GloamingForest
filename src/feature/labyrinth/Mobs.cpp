@@ -70,6 +70,7 @@
 #include "feature/fx/Fx.h"
 #include "feature/spawn/Spawn.h"
 #include "game/Blocks.h"
+#include "game/Compat.h"
 #include "game/Items.h"
 #include "game/WorldDb.h"
 #include "mod/Log.h"
@@ -218,7 +219,7 @@ thread_local int tCustomDamage = 0;
 /// The minotaurs' doHurtTarget: their attack damage (+ the weapon's enchantments) as axing, the
 /// knockback of a knockback weapon with the attack sound.
 bool properlyApplyCustomDamageSource(Mob& self, Actor& victim, char const* flingSound) {
-    float f = attackDamage(self) + EnchantUtils::getMeleeDamageBonus(victim, self);
+    float f = attackDamage(self) + gf::game::compat::meleeBonus(victim, self);
     ++tCustomDamage;
     bool flag = gf::combat::hurt(victim, f, kAxing, &self, &self);
     --tCustomDamage;
@@ -709,7 +710,7 @@ void setSlimeSize(Mob& slime, int size) {
     // movement 0.2 + 0.1 x size; experience size + 3
     VariantParameterList params{};
     params.mSelf = &slime;
-    slime.executeEvent("gf:size_" + std::to_string(size), params);
+    gf::game::compat::executeEvent(slime, "gf:size_" + std::to_string(size), params);
 }
 
 int groundSlamForTest(Mob& minoshroom) { return slam(minoshroom); }

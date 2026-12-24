@@ -42,6 +42,7 @@
 
 #ifdef GF_CLIENT
 
+#include "client/render/Quad.h"
 #include "client/render/Render.h"
 
 #include <algorithm>
@@ -64,6 +65,7 @@
 #include "ll/api/memory/Hook.h"
 
 #include "mc/client/game/ClientInstance.h"
+#include "mc/common/Brightness.h"
 #include "mc/client/model/models/DataDrivenModel.h"
 #include "mc/world/actor/animation/AttachableSlotIndex.h"
 #include "mc/client/game/IClientInstance.h"
@@ -91,6 +93,11 @@
 #include "mc/client/renderer/blockactor/BlockActorRenderer.h"
 #include "mc/client/renderer/blockactor/MovingBlockActorRenderer.h"
 #include "mc/client/renderer/game/ItemInHandRenderer.h"
+#if GF_LL_VERSION >= 2660
+#include "feature/ext/biomes/Biomes.h"
+#include "mc/deps/nbt/CompoundTag.h"
+#include "mc/world/level/Level.h"
+#endif
 #include "mc/client/renderer/game/LevelRendererCamera.h"
 #include "mc/client/renderer/screen/MinecraftUIRenderContext.h"
 #include "mc/common/client/renderer/helpers/MeshHelpers.h"
@@ -450,7 +457,13 @@ bool setupLight(RenderContext& ctx, Vec3 const& at, bool fullBright) {
     auto*            light  = client.getLightTexture();
     if (!region || !light) return false;
     BlockPos pos{static_cast<int>(std::floor(at.x)), static_cast<int>(std::floor(at.y)), static_cast<int>(std::floor(at.z))};
+#if GF_LL_VERSION >= 2660
+    // 26.60 dropped the overload that samples the light at a position (with the light volumes):
+    // the light at the position, and an uncoloured (white) block light
+    ActorShaderManager::setupShaderParameters(ctx.screen, *region, region->getLightColor(pos, Brightness::MIN()), glm::vec4{1.0f}, ctx.partialTicks, fullBright, *light, Vec2{1.0f, 1.0f}, Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+#else
     ActorShaderManager::setupShaderParameters(ctx.screen, *region, pos, ctx.partialTicks, fullBright, *light, ctx.actors->mLightVolumeManager, Vec2{1.0f, 1.0f}, Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+#endif
     gLightSetups.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
@@ -560,8 +573,8 @@ void drawGeo(RenderContext& ctx, std::string const& geoId, std::string const& te
     auto v2 = [](std::array<float, 2> const& t) { return Vec2{t[0], t[1]}; };
     for (auto const& q : model->quads) {
         // both windings: the material culls, and mirrored geometry flips the winding
-        tess.simpleQuad(v3(q.pos[0]), v2(q.uv[0]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[3]), v2(q.uv[3]));
-        tess.simpleQuad(v3(q.pos[3]), v2(q.uv[3]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[0]), v2(q.uv[0]));
+        gf::client::render::quad(tess,v3(q.pos[0]), v2(q.uv[0]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[3]), v2(q.uv[3]));
+        gf::client::render::quad(tess,v3(q.pos[3]), v2(q.uv[3]), v3(q.pos[2]), v2(q.uv[2]), v3(q.pos[1]), v2(q.uv[1]), v3(q.pos[0]), v2(q.uv[0]));
     }
     TextureVariant variant{*tex};
     MeshHelpers::renderMeshImmediately(screen, tess, *material, variant, OffscreenCaptureDescription{});
@@ -990,6 +1003,9 @@ int& frameDispatchDepth() {
     return depth;
 }
 
+#if GF_LL_VERSION >= 2660
+void drawMapDecorations(BaseActorRenderContext&, std::int64_t, glm::mat4 const&, bool);
+#endif
 void renderFramed(BaseActorRenderContext& rc, IVanillaRenderBlockActorComponent& component, Block const& block) {
     if (!reg().anyItems) return;
     auto type = component.getBlockActorType();
@@ -997,6 +1013,21 @@ void renderFramed(BaseActorRenderContext& rc, IVanillaRenderBlockActorComponent&
     auto&               frame = static_cast<ItemFrameBlockActor&>(component.getBlockActor());
     ItemInstance const& item  = frame.mItem;
     if (item.isNull()) return;
+#if GF_LL_VERSION >= 2660
+    if (item.getTypeName() == "minecraft:filled_map" && item.mUserData && item.mUserData->contains("map_uuid")) {
+        auto id = static_cast<std::int64_t>((*item.mUserData)["map_uuid"]);
+        if (!maps::hasDecorations(id)) return;
+        auto ctx = contextOf(rc);
+        auto const& p = component.getBlockActorPosition();
+        Vec3 min{p.x - ctx.camera.x, p.y - ctx.camera.y, p.z - ctx.camera.z};
+        auto space = rc.mScreenContext.camera.worldMatrixStack.get().top()._m.get()
+                   * frameItemSpace(min, game::intState(block, "facing_direction").value_or(2), frame.mRotation);
+        // A framed map fills the block; frameItemSpace already scales items by 1/2.
+        space = glm::scale(space, glm::vec3{1.f / 64.f, -1.f / 64.f, 1.f / 64.f});
+        drawMapDecorations(rc, id, glm::translate(space, glm::vec3{-64.f, -64.f, 0.f}), true);
+        return;
+    }
+#endif
     auto s = snap();
     auto e = itemEntry(*s, item.getTypeName(), ItemContext::Fixed);
     if (!e) return;
@@ -1082,8 +1113,8 @@ void drawMapQuad(ScreenContext& screen, mce::MaterialPtr const& material, mce::T
     tess.begin(Tessellator::DebugContextCallback{}, mce::PrimitiveMode::QuadList, 8, false);
     tess.color(1.f, 1.f, 1.f, 1.f);
     Vec2 tl{icon.u0, icon.v0}, tr{icon.u1, icon.v0}, br{icon.u1, icon.v1}, bl{icon.u0, icon.v1};
-    tess.simpleQuad(Vec3{-1, 1, z}, tl, Vec3{1, 1, z}, tr, Vec3{1, -1, z}, br, Vec3{-1, -1, z}, bl);
-    tess.simpleQuad(Vec3{-1, -1, z}, bl, Vec3{1, -1, z}, br, Vec3{1, 1, z}, tr, Vec3{-1, 1, z}, tl);
+    gf::client::render::quad(tess,Vec3{-1, 1, z}, tl, Vec3{1, 1, z}, tr, Vec3{1, -1, z}, br, Vec3{-1, -1, z}, bl);
+    gf::client::render::quad(tess,Vec3{-1, -1, z}, bl, Vec3{1, -1, z}, br, Vec3{1, 1, z}, tr, Vec3{-1, 1, z}, tl);
     TextureVariant variant{tex};
     MeshHelpers::renderMeshImmediately(screen, tess, material, variant, OffscreenCaptureDescription{});
 }
@@ -1275,6 +1306,24 @@ LL_TYPE_INSTANCE_HOOK(
 
 // Armour hiding (hideArmor; upstream's ArmorHooks#cancelArmorRendering): the game asks whether a worn
 // stack's attachable is drawn on its wearer.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    RenderArmorHook, ll::memory::HookPriority::Normal, DataDrivenModel, &DataDrivenModel::renderAttachable,
+    void, ItemStack const& itemInstance, AttachableSlotIndex const& slot, RenderParams& params, Actor& actor
+) {
+    if (static_cast<int>(slot) < static_cast<int>(AttachableSlotIndex::CarriedItem)) {
+        auto& registry = r::reg();
+        ++registry.armorAsked;
+        try {
+            if (registry.anyArmor.load(std::memory_order_relaxed) && r::armorHidden(itemInstance)) {
+                ++registry.armorHidden;
+                return;
+            }
+        } catch (...) {}
+    }
+    origin(itemInstance, slot, params, actor);
+}
+#else
 LL_TYPE_STATIC_HOOK(
     RenderArmorHook,
     ll::memory::HookPriority::Normal,
@@ -1307,6 +1356,7 @@ LL_TYPE_STATIC_HOOK(
     } catch (...) {}
     return draw;
 }
+#endif
 
 LL_TYPE_INSTANCE_HOOK(
     RenderItemInHandHook,
@@ -1632,6 +1682,27 @@ LL_TYPE_INSTANCE_HOOK(
 
 // Maps (held and framed): the instance lookup records the map's space inside a capture; the first
 // person pass (held maps) and the item frame dispatch (framed maps) open the captures.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    RenderMapInstanceHook,
+    ll::memory::HookPriority::Normal,
+    ItemInHandRenderer,
+    &ItemInHandRenderer::_renderPhotoMapItem,
+    void,
+    BaseActorRenderContext& rc,
+    Player& player,
+    float alpha,
+    bool mainHand
+) {
+    origin(rc, player, alpha, mainHand);
+    try {
+        auto const& stack = mainHand ? player.getSelectedItem() : player.getOffhandSlot();
+        if (!stack.isNull() && stack.getTypeName() == "minecraft:filled_map" && stack.mUserData) {
+            if (auto* data = player.getLevel().getMapSavedData(stack.mUserData.get())) r::captureMap(*data);
+        }
+    } catch (...) {}
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     RenderMapInstanceHook,
     ll::memory::HookPriority::Normal,
@@ -1646,6 +1717,7 @@ LL_TYPE_INSTANCE_HOOK(
     } catch (...) {}
     return instance;
 }
+#endif
 
 LL_TYPE_INSTANCE_HOOK(
     RenderFirstPersonHook,
@@ -1709,7 +1781,14 @@ LL_TYPE_INSTANCE_HOOK(
             return mce::Color{static_cast<float>((rgb >> 16) & 0xFF) / 255.f, static_cast<float>((rgb >> 8) & 0xFF) / 255.f, static_cast<float>(rgb & 0xFF) / 255.f, 1.f};
         }
     } catch (...) {}
+#if GF_LL_VERSION >= 2660
+    auto game = origin(block, blockPos, tintMethod, biomeTintCache);
+    BlockPos const& min = mMinPos;
+    BlockPos at{min.x + blockPos.x, min.y + blockPos.y, min.z + blockPos.z};
+    return gf::biomes::ext::resolveTint(block, mSource.get(), at, biomeTintCache, tintMethod, game);
+#else
     return origin(block, blockPos, tintMethod, biomeTintCache);
+#endif
 }
 
 } // namespace render_hooks

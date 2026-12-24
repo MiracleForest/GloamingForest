@@ -3,6 +3,7 @@
 
 #ifdef GF_CLIENT
 
+#include "client/render/Quad.h"
 #include "feature/ext/dimension/HudSprite.h"
 
 #include <algorithm>
@@ -205,7 +206,7 @@ bool blitSprite(screen::Canvas& canvas, std::string const& texture, screen::Rect
     // one quad, in the order the game's own screen blits use (bottom left, bottom right, top
     // right, top left: ScreenRenderer#blit). UI materials draw both faces, so a second quad of the
     // other winding would blend the sprite twice (alpha 1 - (1 - a)^2 instead of a)
-    tess.simpleQuad(Vec3{x0, y1, 0}, Vec2{0, v1}, Vec3{x1, y1, 0}, Vec2{1, v1}, Vec3{x1, y0, 0}, Vec2{1, v0}, Vec3{x0, y0, 0}, Vec2{0, v0});
+    gf::client::render::quad(tess,Vec3{x0, y1, 0}, Vec2{0, v1}, Vec3{x1, y1, 0}, Vec2{1, v1}, Vec3{x1, y0, 0}, Vec2{1, v0}, Vec3{x0, y0, 0}, Vec2{0, v0});
     std::variant<std::monostate, mce::TexturePtr, mce::ClientTexture, mce::ServerTexture> tex{*t};
     MeshHelpers::renderMeshImmediately(sc, tess, *m, tex, OffscreenCaptureDescription{});
     shader.color = keep;
@@ -214,6 +215,13 @@ bool blitSprite(screen::Canvas& canvas, std::string const& texture, screen::Rect
 }
 
 // The resource packs changed: every texture and material may have been reloaded.
+#if GF_LL_VERSION >= 2660
+LL_TYPE_INSTANCE_HOOK(
+    HudSpriteResourcePacksHook, ll::memory::HookPriority::Normal, MinecraftGame,
+    &MinecraftGame::_onActiveResourcePacksChanged, void, ResourcePackManager& mgr, bool fullVanillaPack
+) {
+    origin(mgr, fullVanillaPack);
+#else
 LL_TYPE_INSTANCE_HOOK(
     HudSpriteResourcePacksHook,
     ll::memory::HookPriority::Normal,
@@ -223,6 +231,7 @@ LL_TYPE_INSTANCE_HOOK(
     ResourcePackManager& mgr
 ) {
     origin(mgr);
+#endif
     invalidate();
 }
 

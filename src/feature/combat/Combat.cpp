@@ -65,6 +65,13 @@
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/item/ItemStack.h"
 #include "mc/world/actor/ActorEvent.h"
+#include "feature/ext/combat/VehicleDamage.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/network/MinecraftPacketIds.h"
+#include "mc/network/MinecraftPackets.h"
+#include "mc/network/NetworkSystem.h"
+#include "mc/network/packet/ActorEventPacket.h"
+#endif
 #include "mc/world/level/Level.h"
 #include "mc/world/level/Tick.h"
 
@@ -72,6 +79,7 @@
 #include "feature/death/DeathInternal.h"
 #include "feature/fx/Fx.h"
 #include "feature/tags/Tags.h"
+#include "game/Compat.h"
 #include "mod/Log.h"
 #include "mod/Main.h"
 #include "mod/Module.h"
@@ -688,8 +696,8 @@ std::optional<int> hurtEventCause(Actor const& actor, int data) {
         else if (fx == "drowning") cause = Cause::Drowning;
         else if (fx == "thorns") cause = Cause::Thorns;
         if (!cause) return std::nullopt;
+        if (!it->replaced) ++gHurtSoundsReplaced;
         it->replaced = true;
-        ++gHurtSoundsReplaced;
         return static_cast<int>(*cause);
     }
     return std::nullopt;
@@ -977,10 +985,7 @@ ActorHurtResult runPipeline(Actor& self, ActorDamageSource const& source, float 
             }
             tInHandlers.back().ran.push_back(e.seq);
             if (v == Verdict::Cancel) {
-                ActorHurtResult cancelled{};
-                cancelled.mHurtOrDamage         = std::variant<bool, float>(false);
-                cancelled.mShouldAllowKnockback = false;
-                return cancelled;
+                return gf::game::compat::hurtResult(false, false);
             }
         }
         // a handler changed the damage type: the hit lands as that type (its cause, knockback,
@@ -994,10 +999,7 @@ ActorHurtResult runPipeline(Actor& self, ActorDamageSource const& source, float 
             // the gf::combat::hurt this hit runs in (if any) leaves the exhaustion to the new type
             if (!tPending.empty() && tPending.back().victim == &self) tPending.back().converted = true;
             bool landed = hurt(self, info.amount, info.type, info.attacker, info.direct);
-            ActorHurtResult converted{};
-            converted.mHurtOrDamage         = std::variant<bool, float>(landed);
-            converted.mShouldAllowKnockback = landed;
-            return converted;
+            return gf::game::compat::hurtResult(landed, landed);
         }
     }
     float before   = healthOf(self);
@@ -1015,7 +1017,7 @@ ActorHurtResult runPipeline(Actor& self, ActorDamageSource const& source, float 
     if (dealt.empty()) return result;
     float after = healthOf(self);
     DamageInfo applied{self, info.type, info.attacker, info.direct, info.amount};
-    if (auto const* f = std::get_if<float>(&*result.mHurtOrDamage); f && *f > 0) applied.amount = *f;
+    if (auto f = gf::game::compat::hurtDamage(result); f && *f > 0) applied.amount = *f;
     else if (before > after) applied.amount = before - after;
     HandlerScope scope(std::move(attack));
     for (auto const& fn : dealt) {
@@ -1031,6 +1033,11 @@ ActorHurtResult runPipeline(Actor& self, ActorDamageSource const& source, float 
 } // namespace
 } // namespace gf::combat
 
+namespace gf::combat::ext {
+static VehicleHurt vehicleHurt;
+void setVehicleHurt(VehicleHurt handler) { vehicleHurt = std::move(handler); }
+} // namespace gf::combat::ext
+
 LL_TYPE_INSTANCE_HOOK(
     CombatHurtHook,
     ll::memory::HookPriority::Normal,
@@ -1042,7 +1049,15 @@ LL_TYPE_INSTANCE_HOOK(
     HurtParameters const&    params
 ) {
     if (isClientSide()) return origin(source, damage, params);
-    return gf::combat::runPipeline(*this, source, damage, [&](float amount) { return origin(source, amount, params); });
+    return gf::combat::runPipeline(*this, source, damage, [&](float amount) {
+#if GF_LL_VERSION >= 2660
+        if (gf::combat::ext::vehicleHurt && !getLevel().isClientSide() &&
+            (getTypeName().ends_with(":boat") || getTypeName().ends_with(":chest_boat"))) {
+            return gf::combat::ext::vehicleHurt(*this, [&] { return origin(source, amount, params); });
+        }
+#endif
+        return origin(source, amount, params);
+    });
 }
 
 // Damage that reaches a mob's (or player's) _hurt without Actor::hurt: the same pipeline. The
@@ -1080,6 +1095,35 @@ LL_TYPE_INSTANCE_HOOK(
 
 // The Hurt actor event of a player whose hurt has DamageEffects: the cause it carries picks the
 // client's hurt sound (Player::getCustomHurtSound runs on the client).
+#if GF_LL_VERSION >= 2660
+// The level's broadcasting thunk is not exported. Modify only the outgoing event
+// matching the current hurt scope, without mutating the packet shared by recipients.
+LL_TYPE_INSTANCE_HOOK(
+    CombatHurtEventHook, ll::memory::HookPriority::Normal, NetworkSystem, &NetworkSystem::send,
+    void, NetworkIdentifier const& recipient, Packet const& packet, SubClientId subId
+) {
+    if (gf::combat::tEffectHurts.empty() || packet.getId() != MinecraftPacketIds::ActorEvent)
+        return origin(recipient, packet, subId);
+    auto const& event = static_cast<ActorEventPacket const&>(packet);
+    if (event.mEventId == ActorEvent::Hurt) {
+        for (auto const& hit : gf::combat::tEffectHurts) {
+            if (hit.victim->getRuntimeID() != *event.mRuntimeId) continue;
+            auto changed = MinecraftPackets::createPacket(MinecraftPacketIds::ActorEvent);
+            if (!changed) break;
+            auto cause = gf::combat::hurtEventOverride(*hit.victim, event.mData);
+            if (!cause) break;
+            auto& out = static_cast<ActorEventPacket&>(*changed);
+            out.mRuntimeId.get() = event.mRuntimeId.get();
+            out.mEventId = event.mEventId;
+            out.mData = *cause;
+            out.mFireAtPosition.get() = event.mFireAtPosition.get();
+            out.mSerializationMode = event.mSerializationMode;
+            return origin(recipient, out, subId);
+        }
+    }
+    origin(recipient, packet, subId);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     CombatHurtEventHook,
     ll::memory::HookPriority::Normal,
@@ -1095,6 +1139,7 @@ LL_TYPE_INSTANCE_HOOK(
         if (auto cause = gf::combat::hurtEventOverride(actor, data)) data = *cause;
     origin(actor, eventId, data, fireAtPosition);
 }
+#endif
 
 namespace gf::combat {
 namespace {

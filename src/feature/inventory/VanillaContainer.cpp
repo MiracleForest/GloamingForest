@@ -727,7 +727,11 @@ bool openVanillaContainer(Player& player, GlobalPos const& pos, std::string cons
     // place against it)
     if (auto* shape = proxy->mBuiltInComponents->mAABBShapeComponent.get()) {
         shape->mBBDim = Vec2{0.f, 0.f};
+#if GF_LL_VERSION >= 2660
+        proxy->_setPos(proxy->getPosition());
+#else
         proxy->_refreshAABB();
+#endif
     }
     SynchedActorDataAccess::setBoundingBoxScale(ctx, 0.f);
     // the screen title is the entity's name (the container's custom name is not shown); the name

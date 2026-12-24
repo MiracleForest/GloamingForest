@@ -1,10 +1,16 @@
 // The Gloaming Forest's WorldGenerator (F5, spike S2): a VoidGenerator subclass whose loadChunk
 // runs the Biomes .. Carvers stages and whose decoration post-processing runs Features .. Spawns
 // over the 3x3 chunk neighbourhood. It replaces the generator of the game's custom dimension
-// "gloamingforest:gloaming_forest" (CustomDimension::createGenerator), whatever F4 registers it
-// with; ext::createGenerator hands it to another backend.
+// "gloamingforest:gloaming_forest" through the dimension factory (26.60) or the generator hook (26.51).
 #include <chrono>
 #include <shared_mutex>
+
+#if GF_LL_VERSION >= 2660
+// The SDK exports the constructor but not every entry in VoidGenerator's vtable. Do not
+// emit a second base vtable for its inline destructor; the game owns the original one.
+class __declspec(novtable) VoidGenerator;
+#include "mc/world/level/biome/source/BiomeArea.h"
+#endif
 
 #include "ll/api/memory/Hook.h"
 #include "ll/api/service/Bedrock.h"
@@ -70,10 +76,29 @@ std::optional<std::pair<int, int>> centerOf(ChunkViewSource& view) {
 class GloamingGenerator final : public VoidGenerator {
 public:
     GloamingGenerator(Dimension& dimension, BiomeIdType defaultBiome) : VoidGenerator(dimension, defaultBiome), mDim(dimension) {
+#if GF_LL_VERSION >= 2660
+        mVanilla = std::make_unique<VoidGenerator>(dimension, defaultBiome);
+#endif
         ++gActive;
         setGloamingHeight(minYOf(dimension), maxYOf(dimension));
     }
     ~GloamingGenerator() override { --gActive; }
+
+#if GF_LL_VERSION >= 2660
+    // Dispatch the remaining vanilla queries through a game-constructed instance. The actual
+    // chunk generation, structure pass and decoration are still handled by this generator.
+    BiomeSource const& getBiomeSource() const override { return *mBiomeSource; }
+    BlockPos findSpawnPosition() const override { return mVanilla->findSpawnPosition(); }
+    BiomeArea getBiomeArea(BoundingBox const& area, uint scale) const override {
+        return mVanilla->getBiomeArea(area, scale);
+    }
+    BlockVolumeDimensions getBlockVolumeDimensions() const override { return mVanilla->getBlockVolumeDimensions(); }
+    void decorateWorldGenLoadChunk(
+        Biome const& biome, LevelChunk& chunk, BlockVolumeTarget& target, Random& random, ChunkPos const& pos
+    ) const override {
+        mVanilla->decorateWorldGenLoadChunk(biome, chunk, target, random, pos);
+    }
+#endif
 
     void loadChunk(LevelChunk& lc, bool) override {
         auto start = std::chrono::steady_clock::now();
@@ -127,9 +152,10 @@ public:
 
 private:
     Dimension& mDim;
+#if GF_LL_VERSION >= 2660
+    std::unique_ptr<WorldGenerator> mVanilla;
+#endif
 };
-
-bool isGloamingDimension(Dimension const& d) { return *d.mName == world::kDimensionId; }
 
 } // namespace
 
@@ -139,7 +165,7 @@ namespace ext {
 
 std::unique_ptr<WorldGenerator> createGenerator(Dimension& dimension) {
     detail::setSeed(detail::currentSeed());
-    gf::log().info("worldgen: Gloaming Forest generator created for {}", *dimension.mName);
+    gf::log().info("worldgen: Gloaming Forest generator installed in custom dimension {}", *dimension.mName);
     return std::make_unique<detail::GloamingGenerator>(dimension, dimension.getDefaultBiomeId());
 }
 
@@ -149,6 +175,7 @@ bool generatorActive() { return detail::gActive.load() > 0; }
 
 namespace detail {
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     GloamingGeneratorHook,
     ll::memory::HookPriority::Normal,
@@ -157,12 +184,13 @@ LL_TYPE_INSTANCE_HOOK(
     std::unique_ptr<WorldGenerator>,
     br::worldgen::StructureSetRegistry const& registry
 ) {
-    if (isGloamingDimension(*this)) {
+    if (*mName == world::kDimensionId) {
         gf::log().info("worldgen: Gloaming Forest generator installed in custom dimension {}", *mName);
         return std::make_unique<GloamingGenerator>(*this, *mDefaultBiome);
     }
     return origin(registry);
 }
+#endif
 
 class GeneratorModule {
 public:
@@ -176,17 +204,23 @@ public:
         }
     }
     void uninstall() {
+#if GF_LL_VERSION < 2660
         if (mHooked) GloamingGeneratorHook::unhook();
         mHooked = false;
+#endif
     }
 
 private:
     void hook() {
+#if GF_LL_VERSION < 2660
         if (mHooked) return;
         GloamingGeneratorHook::hook();
         mHooked = true;
+#endif
     }
+#if GF_LL_VERSION < 2660
     bool mHooked = false;
+#endif
 };
 
 } // namespace detail

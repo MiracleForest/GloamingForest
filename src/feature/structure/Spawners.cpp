@@ -188,7 +188,11 @@ void setSize(Actor& actor, Size const& size) {
     for (auto id : {ActorDataIDs::Reserved038, ActorDataIDs::Reserved053, ActorDataIDs::Reserved054}) dirty.set(static_cast<std::size_t>(id));
     auto& shape  = *actor.mBuiltInComponents->mAABBShapeComponent;
     shape.mBBDim = Vec2{size.v[3], size.v[4]};
+#if GF_LL_VERSION >= 2660
+    actor._setPos(actor.getPosition());
+#else
     actor._refreshAABB();
+#endif
 }
 
 bool same(float a, float b) { return std::abs(a - b) <= 1e-4f * std::max(1.0f, std::abs(a)); }

@@ -88,6 +88,7 @@ void around(Mob& wearer, int damage, std::bitset<5> slots, Call&& call) {
 
 namespace {
 
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(
     TgearArmorHurtHook,
     ll::memory::HookPriority::Normal,
@@ -101,6 +102,8 @@ LL_TYPE_INSTANCE_HOOK(
     gf::ext::tgear::around(*this, dmg, hurtSlots, [&](std::bitset<5> slots) { origin(source, dmg, slots); });
 }
 
+#endif
+// The server player delegates to this exported implementation on 26.60.
 LL_TYPE_INSTANCE_HOOK(
     TgearMobArmorHurtHook,
     ll::memory::HookPriority::Normal,
@@ -119,11 +122,15 @@ LL_TYPE_INSTANCE_HOOK(
 namespace gf::ext::tgear {
 
 void installHooks() {
+#if GF_LL_VERSION < 2660
     TgearArmorHurtHook::hook();
+#endif
     TgearMobArmorHurtHook::hook();
 }
 void uninstallHooks() {
+#if GF_LL_VERSION < 2660
     TgearArmorHurtHook::unhook();
+#endif
     TgearMobArmorHurtHook::unhook();
 }
 

@@ -15,6 +15,7 @@
 // queen starts over in SUMMON), the three hover goals, the seven ice shields (F8 parts), the ice
 // crystal minions, the ice beam and the client effects (sent through gf::fx). Her phase and beam
 // flag are entity properties, which the resource pack's animations read on every client.
+#include "game/Compat.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -275,7 +276,7 @@ bool doHurtTarget(Mob& self, Actor& target) {
     float damage = 7.0F;
     auto  ref    = self.getAttribute(SharedAttributes::ATTACK_DAMAGE());
     if (auto const* inst = static_cast<AttributeInstance const*>(ref.mPtr)) damage = inst->mCurrentValue;
-    damage += EnchantUtils::getMeleeDamageBonus(target, self);
+    damage += gf::game::compat::meleeBonus(target, self);
     char const* type = stateOf(self).phase == Phase::Drop ? "gloamingforest:squish" : "minecraft:mob_attack";
     return gf::combat::hurt(target, damage, type, &self, &self);
 }

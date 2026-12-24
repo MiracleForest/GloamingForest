@@ -49,6 +49,7 @@
 #include "feature/recipes/RecipesInternal.h"
 #include "feature/tags/Tags.h"
 #include "game/Blocks.h"
+#include "game/Compat.h"
 #include "game/Items.h"
 #include "game/WorldDb.h"
 #include "selftest/SelfTest.h"
@@ -435,9 +436,9 @@ GF_REGISTER_SELFTEST("armory.mazebreaker", [](Context& ctx) -> ll::coro::CoroTas
     ctx.require(maze && stone, "mazestone and stone");
     ctx.check(gf::tags::has(gf::tags::Registry::Block, ids::kMazebreakerTag, "gloamingforest:mazestone"), "mazestone is accelerated");
 #ifdef LL_PLAT_S
-    float fast = make(ids::kMazebreaker).getDestroySpeed(*maze);
-    float slow = make(ids::kMazebreaker).getDestroySpeed(*stone);
-    float dia  = make("minecraft:diamond_pickaxe").getDestroySpeed(*maze);
+    float fast = gf::game::compat::destroySpeed(make(ids::kMazebreaker), *maze);
+    float slow = gf::game::compat::destroySpeed(make(ids::kMazebreaker), *stone);
+    float dia  = gf::game::compat::destroySpeed(make("minecraft:diamond_pickaxe"), *maze);
     ctx.check(std::abs(fast - 128.f) < 0.01f, "the mazebreaker mines mazestone at 8 x 16: " + fmt(fast));
     ctx.check(std::abs(slow - 8.f) < 0.01f, "and stone at 8: " + fmt(slow));
     ctx.check(fast >= dia * 15.f, "16 times a diamond pickaxe there: " + fmt(dia));
@@ -551,7 +552,14 @@ GF_REGISTER_SELFTEST("armory.toughness", [](Context& ctx) -> ll::coro::CoroTask<
     sp.setArmor(Slot::Torso, make("gloamingforest:yeti_chestplate"));
     sp.setArmor(Slot::Legs, make("gloamingforest:yeti_leggings"));
     sp.setArmor(Slot::Feet, make("gloamingforest:yeti_boots"));
-    ctx.check(sp.getToughnessValue() == 12, "Mob::getToughnessValue adds the yeti toughness: " + std::to_string(sp.getToughnessValue()));
+#if GF_LL_VERSION >= 2660
+    auto toughness = gf::ext::armory::extraToughness(
+        sp.getArmor(Slot::Head), sp.getArmor(Slot::Torso), sp.getArmor(Slot::Legs), sp.getArmor(Slot::Feet)
+    );
+#else
+    auto toughness = sp.getToughnessValue();
+#endif
+    ctx.check(toughness == 12, "the yeti set adds 12 toughness: " + std::to_string(toughness));
     ctx.check(sp.getArmorValue() == 20, "armour value 20: " + std::to_string(sp.getArmorValue()));
     co_await ctx.ticks(2);
     auto* p = simById(spId);

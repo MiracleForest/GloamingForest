@@ -590,7 +590,15 @@ void sendDisplayName(Player& viewer, Actor& display, bool hidden) {
     std::erase_if(items, [](std::unique_ptr<DataItem> const& item) { return !item || item->getId() != static_cast<ushort>(ActorDataIDs::Name); });
     if (items.empty()) return;
     if (hidden) items.front()->setData(std::string{});
+#if GF_LL_VERSION >= 2660
+    // No properties or input tick accompany this name-only packet.
+    auto& dest = static_cast<SetActorDataPacketPayload&>(static_cast<SetActorDataPacket&>(*packet));
+    dest.mId.get() = payload.mId.get();
+    dest.mPackedItems->swap(items);
+    dest.mTick.get() = payload.mTick.get();
+#else
     static_cast<SetActorDataPacketPayload&>(static_cast<SetActorDataPacket&>(*packet)) = std::move(payload);
+#endif
     packet->sendTo(viewer);
     ++namePacketsSent();
     // one host log line for each real vanilla player first told (e2e: never a companion)

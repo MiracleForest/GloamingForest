@@ -101,6 +101,8 @@ void hostileDismount(Actor& rider);
 /// portals without it. Players are never refused. F4's Gloaming portal takes an actor that carries
 /// a passenger through without asking (gf::portal's canUsePortal, reported to F4).
 void setCanUsePortal(std::string const& entityId, bool canUse);
+/// Applies the type and boss rules as well as the engine's virtual portal query on both lines.
+[[nodiscard]] bool canUsePortal(Actor const& actor);
 
 /// YetiThrowAttachment: thrown by a hostile mount and still in the air.
 [[nodiscard]] bool thrown(Player const& player);

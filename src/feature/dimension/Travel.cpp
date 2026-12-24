@@ -68,6 +68,7 @@
 #include "feature/dimension/Internal.h"
 #include "feature/dimension/Teleporter.h"
 #include "feature/dimension/World.h"
+#include "feature/ext/entity/EntityExt.h"
 #include "feature/fx/Fx.h"
 #include "feature/gamerules/GameRules.h"
 #include "feature/net/Net.h"
@@ -381,7 +382,7 @@ bool canUsePortal(Actor& actor) {
     default:
         break;
     }
-    return actor.canChangeDimensionsUsingPortal();
+    return gf::entity::ext::canUsePortal(actor);
 }
 
 namespace {

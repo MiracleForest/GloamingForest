@@ -25,7 +25,7 @@
 #include <limits>
 #include <string>
 
-#include "ll/api/memory/Hook.h"
+#include "game/ScriptEvents.h"
 #include "ll/api/service/Bedrock.h"
 
 #include "mc/deps/core/math/Vec2.h"
@@ -34,7 +34,6 @@
 #include "mc/server/commands/CommandOriginType.h"
 #include "mc/server/commands/CommandOutput.h"
 #include "mc/server/commands/CommandOutputParameter.h"
-#include "mc/server/commands/ScriptEventCommand.h"
 #include "mc/world/actor/Actor.h"
 #include "mc/world/actor/player/Player.h"
 #include "mc/world/level/Level.h"
@@ -149,24 +148,16 @@ void runTp(CommandOrigin const& commandOrigin, CommandOutput& output, bool toGlo
 
 } // namespace
 
-LL_TYPE_INSTANCE_HOOK(
-    GloamingFunctionHook,
-    ll::memory::HookPriority::Normal,
-    ScriptEventCommand,
-    &ScriptEventCommand::$execute,
-    void,
-    CommandOrigin const& commandOrigin,
-    CommandOutput&       output
-) {
-    std::string const& id = mMessageId;
-    if (id == kTpGloaming || id == kTpOverworld) return runTp(commandOrigin, output, id == kTpGloaming);
-    origin(commandOrigin, output);
-}
-
 class FunctionsModule {
 public:
-    void install() { GloamingFunctionHook::hook(); }
-    void uninstall() { GloamingFunctionHook::unhook(); }
+    void install() {
+        game::onScriptEvent(kTpGloaming, [](auto const& source, auto& output) { runTp(source, output, true); });
+        game::onScriptEvent(kTpOverworld, [](auto const& source, auto& output) { runTp(source, output, false); });
+    }
+    void uninstall() {
+        game::removeScriptEvent(kTpGloaming);
+        game::removeScriptEvent(kTpOverworld);
+    }
 };
 
 } // namespace gf::feature::dimension

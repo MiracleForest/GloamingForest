@@ -39,6 +39,7 @@ using GrindResultFn = std::function<std::optional<ItemStack>(ItemStack const& in
 using GrindTakenFn  = std::function<void(Player& player, ItemStack const& input, ItemStack const& additional)>;
 using AnvilRefuseFn = std::function<bool(Player& player, ItemStack const& input, ItemStack const& material)>;
 void onGrindResult(GrindResultFn fn);
+[[nodiscard]] std::optional<ItemStack> grindResult(ItemStack const& input, ItemStack const& additional);
 void onGrindTaken(GrindTakenFn fn);
 void onAnvilRefuse(AnvilRefuseFn fn);
 using StorageRefuseFn = std::function<bool(ItemStackBase const& item)>;

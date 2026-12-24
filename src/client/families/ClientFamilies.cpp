@@ -37,6 +37,11 @@
 #include "mc/world/level/BlockSource.h"
 #include "mc/world/level/block/Block.h"
 #include "mc/world/level/block/GrassBlock.h"
+#if GF_LL_VERSION >= 2660
+#include "mc/client/renderer/block/BlockGraphics.h"
+#include "mc/client/renderer/block/BlockTessellator.h"
+#include "mc/client/renderer/texture/TextureUVCoordinateSet.h"
+#endif
 
 #include "client/render/Render.h"
 #include "feature/ext/ui/Client.h"
@@ -62,6 +67,47 @@ bool snowyUnder(BlockSource& region, BlockPos const& pos) {
 
 } // namespace gf::client::families
 
+#if GF_LL_VERSION >= 2660
+namespace {
+thread_local BlockGraphics const* snowyGrass = nullptr;
+}
+LL_TYPE_INSTANCE_HOOK(
+    FamiliesSnowyGrassHook,
+    ll::memory::HookPriority::Normal,
+    BlockTessellator,
+    &BlockTessellator::tessellateBlockInWorld,
+    bool,
+    Tessellator& tess,
+    Block const& block,
+    BlockPos const& pos,
+    std::bitset<6> faces,
+    AirAndSimpleBlockBits const* bits
+) {
+    struct Scope {
+        BlockGraphics const* previous = snowyGrass;
+        ~Scope() { snowyGrass = previous; }
+    } scope;
+    snowyGrass = nullptr;
+    if (mRegion && block.getTypeName() == "minecraft:grass_block" && gf::client::families::snowyUnder(*mRegion, pos))
+        snowyGrass = BlockGraphics::getForBlock(block);
+    return origin(tess, block, pos, faces, bits);
+}
+using GetTextureAt = TextureUVCoordinateSet const& (BlockGraphics::*)(BlockPos const&, uint64, int) const;
+LL_TYPE_INSTANCE_HOOK(
+    FamiliesSnowTextureHook,
+    ll::memory::HookPriority::Normal,
+    BlockGraphics,
+    static_cast<GetTextureAt>(&BlockGraphics::getTexture),
+    TextureUVCoordinateSet const&,
+    BlockPos const& pos,
+    uint64 slot,
+    int variant
+) {
+    if (snowyGrass == this && mBlock && slot >= 2 && slot < 6)
+        variant = static_cast<int>(static_cast<GrassBlock const&>(mBlock->getBlockType()).mSideColors->size());
+    return origin(pos, slot, variant);
+}
+#else
 LL_TYPE_INSTANCE_HOOK(
     FamiliesSnowyGrassHook,
     ll::memory::HookPriority::Normal,
@@ -77,6 +123,7 @@ LL_TYPE_INSTANCE_HOOK(
     if (gf::client::families::snowyUnder(region, pos)) return static_cast<int>(mSideColors->size());
     return variant;
 }
+#endif
 
 namespace gf::client::families {
 
@@ -86,6 +133,9 @@ class ClientFamiliesModule {
 public:
     void install() {
         FamiliesSnowyGrassHook::hook();
+#if GF_LL_VERSION >= 2660
+        FamiliesSnowTextureHook::hook();
+#endif
         mJoin = ll::event::EventBus::getInstance().emplaceListener<ll::event::ClientJoinLevelEvent>([](ll::event::ClientJoinLevelEvent&) {
             fam::detail::refreshTypes(); // the joined world's own block types
             fam::applyClimbable();
@@ -120,6 +170,9 @@ public:
     void uninstall() {
         ll::event::EventBus::getInstance().removeListener(mJoin);
         FamiliesSnowyGrassHook::unhook();
+#if GF_LL_VERSION >= 2660
+        FamiliesSnowTextureHook::unhook();
+#endif
     }
 
 private:

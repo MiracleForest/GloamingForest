@@ -116,7 +116,11 @@ void setIndexProperty(Actor& part, int index) {
     auto        name = ns + ":part";
     auto        props = part.getEntityContext().tryGetComponent<PropertyComponent>();
     if (!props) return;
+#if GF_LL_VERSION >= 2660
+    if (!props->mPropertyGroup.get()->mPropertyIndexesByString->contains(name)) return;
+#else
     if (!props->mPropertyGroup.get()->getPropertyMetadataByString(name)) return;
+#endif
     ge::setProperty(part, name, index);
 }
 

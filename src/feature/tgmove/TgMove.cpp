@@ -90,6 +90,7 @@
 #include "feature/net/Net.h"
 #include "feature/tags/Tags.h"
 #include "game/Blocks.h"
+#include "game/Compat.h"
 #include "game/Items.h"
 #include "mod/Config.h"
 #include "mod/I18n.h"
@@ -269,7 +270,7 @@ void setStraightAhead(Actor& a, bool want, bool& flag) {
     inst->removeModifier(uuid, attr.mContext); // idempotent: never twice, whatever `flag` says
     if (want) {
         AttributeModifier mod(uuid, kStraightName, static_cast<float>(tg::kStraightAheadMultiplier - 1), AttributeModifierOperation::OperationMultiplyTotal, AttributeOperands::OperandCurrent, false);
-        inst->addModifier(mod, attr.mContext);
+        gf::game::compat::addModifier(*inst, mod, attr.mContext);
     }
     flag = want;
 }
@@ -302,8 +303,18 @@ void applyImmunity(Actor& a, PlayerState& st, bool want) {
             auto& v = imm->mBlocks.get();
             for (char const* b : kSlowdownBlocks) { // one of each of ours
                 for (auto it = v.rbegin(); it != v.rend(); ++it)
+#if GF_LL_VERSION >= 2660
+                    if (it->mBlockName->getString() == b) {
+                        // Rebuild in order: BlockDescriptor exports construction but not move assignment.
+                        std::vector<BlockDescriptor> kept;
+                        kept.reserve(v.size() - 1);
+                        for (auto& entry : v)
+                            if (&entry != &*it) kept.emplace_back(std::move(entry));
+                        v.swap(kept);
+#else
                     if (it->getFullName() == b) {
                         v.erase(std::next(it).base());
+#endif
                         break;
                     }
             }
@@ -1154,7 +1165,18 @@ void applyLeashOverride(Actor& a, Store::Leash& ls) {
         ls.original = presets;
         ls.applied  = true;
     }
+#if GF_LL_VERSION >= 2660
+    if (presets.empty()) {
+        // No per-actor preset means the default 4 / 7 / 12 (docs/units/tgmove.md).
+        auto& preset = presets.emplace_back();
+        preset.mSoftDistance = 4.f;
+        preset.mHardDistance = 7.f;
+        preset.mMaxDistance = 12.f;
+        preset.mSpringType = SpringType::Bouncy;
+    }
+#else
     if (presets.empty()) presets.push_back(LeashableUtility::getPreset(a, *leash, nullptr)); // the default, made the mob's own
+#endif
     for (auto& preset : presets) {
         if (preset.mSoftDistance < kLeashFreeDistance) preset.mSoftDistance = kLeashFreeDistance;
         if (preset.mHardDistance < preset.mSoftDistance) preset.mHardDistance = preset.mSoftDistance;

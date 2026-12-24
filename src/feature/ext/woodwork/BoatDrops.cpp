@@ -24,6 +24,8 @@
 #include "mc/deps/core/math/Vec3.h"
 #include "mc/legacy/ActorUniqueID.h"
 #include "mc/world/actor/Actor.h"
+#include "mc/world/actor/ActorHurtResult.h"
+#include "feature/ext/combat/VehicleDamage.h"
 #include "mc/world/actor/item/Boat.h"
 #include "mc/world/actor/item/ChestBoat.h"
 #include "mc/world/actor/item/ItemActor.h"
@@ -67,7 +69,11 @@ constexpr std::array<char const*, 10> kWoods{"oak", "spruce", "birch", "jungle",
 
 /// The item the game's destroy drops for `boat` ("" when its wood is unknown).
 std::string expectedDrop(Actor& boat, bool chest) {
+#if GF_LL_VERSION >= 2660
+    auto wood = static_cast<std::size_t>(boat.getVariant());
+#else
     auto wood = static_cast<std::size_t>(static_cast<Boat&>(boat).getWoodID());
+#endif
     if (wood >= kWoods.size()) return {};
     std::string name = kWoods[wood];
     if (name == "bamboo") return chest ? "minecraft:bamboo_chest_raft" : "minecraft:bamboo_raft";
@@ -103,6 +109,10 @@ void destroyWith(Actor& boat, bool chest, Origin&& origin) {
         } guard;
         origin();
     }
+#if GF_LL_VERSION >= 2660
+    // The damage callback also runs for hits that leave the boat intact.
+    if (!boat.mRemoved && boat.isAlive()) return;
+#endif
     auto& region = boat.getDimensionBlockSource();
     // the new item actors of the expected item; a chest boat also drops its chest's contents, so
     // the own drop is the plain stack (contents with data or several items are never taken). If the
@@ -150,6 +160,7 @@ void destroyWith(Actor& boat, bool chest, Origin&& origin) {
 } // namespace
 
 // Boat#destroy is the game's own drop of a boat (no loot table, no contract event).
+#if GF_LL_VERSION < 2660
 LL_TYPE_INSTANCE_HOOK(WoodworkExtBoatDestroyHook, ll::memory::HookPriority::Normal, Boat, &Boat::$destroy, void, ::Actor* source) {
     destroyWith(*this, false, [&] { origin(source); });
 }
@@ -157,19 +168,32 @@ LL_TYPE_INSTANCE_HOOK(WoodworkExtBoatDestroyHook, ll::memory::HookPriority::Norm
 LL_TYPE_INSTANCE_HOOK(WoodworkExtChestBoatDestroyHook, ll::memory::HookPriority::Normal, ChestBoat, &ChestBoat::$destroy, void, ::Actor* source) {
     destroyWith(*this, true, [&] { origin(source); });
 }
+#endif
 
 void setReplacement(ReplacementFn fn) { replacement() = std::move(fn); }
 
 std::string vanillaDropOf(Actor& boat) { return expectedDrop(boat, boat.getTypeName() == "minecraft:chest_boat" || boat.getTypeName().ends_with(":chest_boat")); }
 
 void install() {
+#if GF_LL_VERSION >= 2660
+    combat::ext::setVehicleHurt([](Actor& boat, std::function<ActorHurtResult()> const& hurt) {
+        ActorHurtResult result{};
+        destroyWith(boat, boat.getTypeName().ends_with(":chest_boat"), [&] { result = hurt(); });
+        return result;
+    });
+#else
     WoodworkExtBoatDestroyHook::hook();
     WoodworkExtChestBoatDestroyHook::hook();
+#endif
 }
 
 void uninstall() {
+#if GF_LL_VERSION >= 2660
+    combat::ext::setVehicleHurt({});
+#else
     WoodworkExtChestBoatDestroyHook::unhook();
     WoodworkExtBoatDestroyHook::unhook();
+#endif
 }
 
 } // namespace gf::woodwork_ext::boatdrops

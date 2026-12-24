@@ -251,7 +251,14 @@ void lookAt(Mob& mob, Vec3 const& pos, float yMax, float xMax) {
 void lookAt(Mob& mob, Actor& target, float yMax, float xMax) {
     auto look = mob.getEntityContext().tryGetComponent<LookControlComponent>();
     if (!look) return;
+#if GF_LL_VERSION >= 2660
+    look->mWantedPosition    = target.getEyePos();
+    look->mHasWantedPosition = true;
+    look->mYMax              = yMax;
+    look->mXMax              = xMax;
+#else
     look->setLookAtPosition(&target, yMax, xMax);
+#endif
 }
 
 namespace {
