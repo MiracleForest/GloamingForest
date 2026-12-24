@@ -5,9 +5,26 @@ All notable changes to GloamingForest are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-24
+
 ### Added
 
-- Target Minecraft 1.26.60 / LeviLamina 26.60.14 by default on Windows x64 BDS and clients. Keep the 1.26.51 / 26.51.7 builds as `26_51`.
+- Windows x64 server and client builds for Minecraft 1.26.60 / LeviLamina 26.60.14 are now the default
+  (`26_60`). Select `26_51` for Minecraft 1.26.51 / LeviLamina 26.51.7. Install in `mods/GloamingForest/`
+  except on 26.51 dedicated servers, which use `plugins/GloamingForest/`.
+
+### Changed
+
+- On 26.60, hold a boss pattern and use it on a loom. The loom takes the first banner and dye in your
+  inventory and keeps the pattern. Leave a slot free if the banners are stacked. The native pattern
+  picker is still available on 26.51.
+
+### Known limitations
+
+- On 26.60, the pattern layer is saved on the item and recorded when placed, but the native renderer
+  may display a plain banner.
+- The 26.60 port has passed Windows builds and C++ unit tests but has not been tested in game.
+  Try it on a copy of your world before upgrading.
 
 ## [0.1.0] - 2026-11-14
 
@@ -39,5 +56,6 @@ through LeviLauncher. Status: preview; what Bedrock cannot do (or does different
 - One download per side and LeviLamina line: `gloamingforest-server-win-x64-ll26.51.zip` and
   `gloamingforest-client-win-x64-ll26.51.zip`, with the mod's files at the root of the ZIP.
 
-[Unreleased]: https://github.com/MiracleForest/GloamingForest/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/MiracleForest/GloamingForest/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/MiracleForest/GloamingForest/releases/tag/v0.1.1
 [0.1.0]: https://github.com/MiracleForest/GloamingForest/releases/tag/v0.1.0
